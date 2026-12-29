@@ -1,0 +1,25 @@
+\chapter{Conclusion and Future Work}\label{ch:conclusion}
+
+This chapter concludes the project and proposes future work.
+
+\section{Conclusion}
+
+The goal of the project was to build a marketplace for buying, selling and renting houses in Pakistan in which every user can judge a price with the help of a model trained on local data. This goal has been achieved. SmartProp AI is a working real-time web application with role-based access for buyers, sellers and agents, and its price predictor is an XGBoost model of 500 trees, trained on 138,728 cleaned Zameen.com records for five cities, that runs in the browser.
+
+The system answers the problem stated in \chapref{ch:intro} in three ways. First, a buyer or seller no longer depends on guesswork: every estimate is shown with a $\pm$20\% range, the model confidence and a comparison across cities. On 27,746 unseen test records the model reached an $R^2$ of 0.8029, a mean absolute error of about PKR 5.47 million and a mean percentage error of 13.1\%, against an $R^2$ of 0.164 for the linear baseline (objectives OB-1 and OB-2). Second, the steps after the search now happen on the same platform: sign-in with Google or e-mail, listings, search and saved-search alerts, visit booking with time slots, offers with a payment method, real-time chat and notifications (OB-3 to OB-6). Third, the Gemini assistant answers questions, generates virtual-tour data and analyses purchase documents (OB-7).
+
+The core logic was verified with 38 automated tests of the real source code and 11 automated browser tests, all of which passed in the final run (OB-8). The work met the following limits: the model covers five cities and seven property types, was trained on 2018 and 2019 listing prices and has no neighbourhood feature; token deposits are only recorded; there is no administration panel; the Gemini features need an API key; and six test cases that need the live Firebase project remain to be run (\secref{sec:pending}). For users, the main improvement is that a price check, a visit request and an offer take a few steps on one screen instead of several telephone calls, and for sellers and agents that requests arrive in one dashboard instead of being scattered.
+
+\section{Future Work}
+
+The following enhancements would take the system beyond its current scope:
+\begin{itemize}
+  \item \textbf{Better model.} Retrain the model on newer data and on final sale prices, add the neighbourhood (using the latitude and longitude that the dataset already contains), and compare further algorithms and tuning methods; add price history so that the trend chart is based on data instead of a projection.
+  \item \textbf{More cities and property types} such as plots and commercial properties, which exist in the listing form but are not covered by the model.
+  \item \textbf{Administration.} An administration panel for listing moderation, user verification and reports.
+  \item \textbf{Payments.} Integration of a real payment gateway for token deposits, and of live bank interest rates in the mortgage calculator.
+  \item \textbf{Favourites.} Connection of the heart icon of the listing card to the saved-properties collection that already exists in the data model.
+  \item \textbf{Mobile and language support.} Native Android and iOS applications and an Urdu interface.
+  \item \textbf{Testing.} Run the manual cases of \tabref{tab:pending} against the live project and add automated tests against the Firebase emulator, as well as usability testing with real buyers, sellers and agents.
+  \item \textbf{Area analytics.} Price heatmaps and area-wise statistics.
+\end{itemize}

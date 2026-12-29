@@ -1,0 +1,321 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 2000 },
+        "role": { "type": "string", "enum": ["buyer_seller", "buyer", "seller", "agent", "admin"] },
+        "phoneNumber": { "type": "string", "maxLength": 32 },
+        "agencyName": { "type": "string", "maxLength": 120 },
+        "isVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "AgentProfile": {
+      "title": "AgentProfile",
+      "description": "Public non-PII agent directory card for client discovery and messaging",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "agencyName": { "type": "string", "maxLength": 120 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 60 },
+        "isOnline": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["uid", "displayName", "agencyName", "specialty", "city", "isOnline", "createdAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "Real estate property listing",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "location": { "type": "string" },
+        "city": { "type": "string" },
+        "type": { "type": "string", "enum": ["house", "apartment", "plot", "commercial"] },
+        "bedrooms": { "type": "integer" },
+        "bathrooms": { "type": "integer" },
+        "area": { "type": "number" },
+        "areaUnit": { "type": "string", "enum": ["marla", "kanal", "sqft"] },
+        "images": { "type": "array", "items": { "type": "string" } },
+        "ownerId": { "type": "string" },
+        "agentId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "sold", "rented", "pending"] },
+        "listingType": { "type": "string", "enum": ["sell", "rent"] },
+        "isAIPredicted": { "type": "boolean" },
+        "aiEstimatedPrice": { "type": "number" },
+        "aiConfidenceScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "User inquiry about a property",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["new", "replied", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Real-time conversation thread between a Buyer/Seller client and an Agent",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "maxLength": 100 },
+        "agentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentName": { "type": "string", "maxLength": 100 },
+        "propertyId": { "type": "string", "maxLength": 128 },
+        "propertyTitle": { "type": "string", "maxLength": 200 },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "lastMessageSenderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unreadByAgent": { "type": "integer" },
+        "unreadByClient": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "clientId", "clientName", "agentId", "agentName", "propertyId", "propertyTitle", "lastMessage", "lastMessageSenderId", "unreadByAgent", "unreadByClient", "status", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Chat message between a client and an agent",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chatId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "senderRole": { "type": "string", "enum": ["buyer_seller", "buyer", "seller", "agent"] },
+        "text": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "chatId", "clientId", "agentId", "senderId", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "ClientNotification": {
+      "title": "ClientNotification",
+      "description": "Real-time notification delivered to an Agent for client messages, inquiries, viewings, and offers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "maxLength": 100 },
+        "type": { "type": "string", "enum": ["message", "inquiry", "offer", "viewing"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 500 },
+        "propertyId": { "type": "string", "maxLength": 128 },
+        "propertyTitle": { "type": "string", "maxLength": 200 },
+        "chatId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "agentId", "clientId", "clientName", "type", "title", "body", "read", "createdAt"]
+    },
+    "SavedProperty": {
+      "title": "Saved Property",
+      "description": "User's favorite property",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "savedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "A purchase offer or booking made on a property",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "propertyTitle": { "type": "string" },
+        "propertyPrice": { "type": "number" },
+        "propertyImage": { "type": "string" },
+        "propertyLocation": { "type": "string" },
+        "buyerId": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "buyerEmail": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "offeredPrice": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "mortgage", "installments"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "completed", "cancelled"] },
+        "tokenAmountPaid": { "type": "number" },
+        "transactionId": { "type": "string" },
+        "notes": { "type": "string" },
+        "digitalSignature": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "propertyId", "buyerId", "offeredPrice", "status"]
+    },
+    "TestConnection": {
+      "title": "TestConnection",
+      "description": "Diagnostic connection verification document",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" }
+      }
+    },
+    "SavedSearch": {
+      "title": "SavedSearch",
+      "description": "User saved property search criteria for real-time availability alerts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "queryText": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 60 },
+        "propertyType": { "type": "string", "enum": ["all", "house", "apartment", "plot", "commercial"] },
+        "listingType": { "type": "string", "enum": ["all", "sell", "rent"] },
+        "maxPrice": { "type": "number" },
+        "minBedrooms": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "name", "queryText", "city", "propertyType", "listingType", "maxPrice", "minBedrooms", "isActive", "createdAt"]
+    },
+    "PropertyNotification": {
+      "title": "PropertyNotification",
+      "description": "Real-time notification triggered when a property matches saved search criteria",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "searchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "searchName": { "type": "string", "maxLength": 120 },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyTitle": { "type": "string", "maxLength": 200 },
+        "propertyLocation": { "type": "string", "maxLength": 200 },
+        "propertyPrice": { "type": "number" },
+        "propertyImage": { "type": "string", "maxLength": 2000 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "searchId", "searchName", "propertyId", "propertyTitle", "propertyLocation", "propertyPrice", "read", "createdAt"]
+    },
+    "PropertyVisit": {
+      "title": "PropertyVisit",
+      "description": "Scheduled property viewing appointment requested by a buyer and confirmed or declined by the seller/agent",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyTitle": { "type": "string", "maxLength": 200 },
+        "propertyLocation": { "type": "string", "maxLength": 200 },
+        "propertyImage": { "type": "string", "maxLength": 2000 },
+        "buyerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "maxLength": 100 },
+        "buyerEmail": { "type": "string", "maxLength": 256 },
+        "buyerPhone": { "type": "string", "maxLength": 32 },
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visitDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "visitTime": { "type": "string", "maxLength": 20 },
+        "visitType": { "type": "string", "enum": ["in_person", "virtual"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "sellerNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "propertyId", "propertyTitle", "propertyLocation", "buyerId", "buyerName", "buyerEmail", "buyerPhone", "sellerId", "visitDate", "visitTime", "visitType", "status", "createdAt", "updatedAt"]
+    },
+    "PropertyVisitSlot": {
+      "title": "PropertyVisitSlot",
+      "description": "Non-PII occupied date/time slot mirror for checking property viewing availability",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visitDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "visitTime": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "propertyId", "buyerId", "sellerId", "visitDate", "visitTime", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "test/{docId}": {
+      "schema": "TestConnection",
+      "description": "Healthcheck probe document for Firestore backend connectivity"
+    },
+    "users/{userId}": {
+      "schema": "User",
+      "description": "Private user account profiles"
+    },
+    "agents/{agentId}": {
+      "schema": "AgentProfile",
+      "description": "Public directory of verified real-estate agents"
+    },
+    "properties/{propertyId}": {
+      "schema": "Property",
+      "description": "Property listings"
+    },
+    "inquiries/{inquiryId}": {
+      "schema": "Inquiry",
+      "description": "Property inquiries"
+    },
+    "chats/{chatId}": {
+      "schema": "ChatThread",
+      "description": "Real-time conversation threads between clients and agents"
+    },
+    "chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Real-time chat messages within a thread"
+    },
+    "clientNotifications/{notificationId}": {
+      "schema": "ClientNotification",
+      "description": "Real-time client notifications delivered to agents"
+    },
+    "users/{userId}/savedProperties/{propertyId}": {
+      "schema": "SavedProperty",
+      "description": "User's bookmarked listings"
+    },
+    "users/{userId}/savedSearches/{searchId}": {
+      "schema": "SavedSearch",
+      "description": "User saved search criteria for property alerts"
+    },
+    "users/{userId}/notifications/{notificationId}": {
+      "schema": "PropertyNotification",
+      "description": "Real-time property match notifications for a user"
+    },
+    "offers/{offerId}": {
+      "schema": "Offer",
+      "description": "Purchase offers and booking deposits on properties"
+    },
+    "visits/{visitId}": {
+      "schema": "PropertyVisit",
+      "description": "Property visit appointment requests and status tracking between buyers and sellers"
+    },
+    "propertyVisitSlots/{visitId}": {
+      "schema": "PropertyVisitSlot",
+      "description": "Non-PII availability schedule slots for properties"
+    }
+  }
+}

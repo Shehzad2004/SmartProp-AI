@@ -1,0 +1,352 @@
+\chapter{Implementation}\label{ch:impl}
+
+This chapter describes how SmartProp AI was implemented: the methodology used to build and deploy the price model, the algorithms of the core logic, the training and evaluation results, the security techniques, the external APIs and SDKs, the user interface and the deployment of the system. The web application and server consist of about 13,000 lines of TypeScript in pages, components, services, libraries and the Express server.
+
+\section{Project Methodology}\label{sec:methodology}
+
+The machine learning part of the project followed five steps: data collection, preprocessing, feature preparation, training and evaluation, and deployment in the web application (\figref{fig:pipeline}).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/d_block.png}
+  \caption{System block diagram: the offline model-training pipeline and the web application}
+  \label{fig:pipeline}
+\end{figure}
+
+\textbf{Data collection.} The data are property listings of Zameen.com \cite{zameen} for Pakistan: 191,393 records with 17 columns, including the property type, price, location, city, province, latitude and longitude, number of bathrooms and bedrooms, area (as text such as ``10 Marla''), purpose (for sale or for rent) and the date added. The records come from five cities, Karachi (60,484), Lahore (58,736), Islamabad (40,195), Rawalpindi (22,898) and Faisalabad (9,080), and from the years 2018 and 2019. Of the records, 127,018 are for sale and 64,375 are for rent. The property types are House, Flat, Upper Portion, Lower Portion, Room, Farm House and Penthouse.
+
+\textbf{Preprocessing.} The area text was converted to square feet (1 Marla = 272.251 sq ft and 1 Kanal = 20 Marla). Records with an unrealistic price (below PKR 100,000) or a price in the top 1\% (extreme outliers), with a missing or very small area (50 sq ft or less), or with bedrooms or bathrooms outside 0 to 20 were removed. This left \textbf{138,728} records, 72.5\% of the collected data. \figref{fig:citycounts} shows the cleaned records by city and \figref{fig:logprice} the distribution of the logarithm of the price.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{figures/ml_city_counts.pdf}
+  \caption{Cleaned training records by city (138,728 in total)}
+  \label{fig:citycounts}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.55\textwidth]{figures/ml_logprice.png}
+  \caption{Distribution of the log-price of the cleaned records}
+  \label{fig:logprice}
+\end{figure}
+
+\textbf{Feature preparation.} Seven features are used, as listed in \tabref{tab:features}. The three text features were encoded as integers with label encoders, and the target is the natural logarithm of one plus the price, $y = \ln(1 + \mathrm{price})$, because prices span several orders of magnitude and the logarithm makes the errors more even. The prediction is converted back with $\mathrm{price} = e^{y} - 1$.
+
+\begin{table}[H]
+  \centering
+  \caption{Features of the price model}
+  \label{tab:features}
+  \begin{tabular}{|L{3.2cm}|L{4.3cm}|L{7.7cm}|}
+    \hline
+    \textbf{Feature} & \textbf{Type} & \textbf{Values or meaning} \\ \hline
+    city & Encoded category & Faisalabad (0), Islamabad (1), Karachi (2), Lahore (3), Rawalpindi (4) \\ \hline
+    property\_type & Encoded category & Farm House (0), Flat (1), House (2), Lower Portion (3), Penthouse (4), Room (5), Upper Portion (6) \\ \hline
+    purpose & Encoded category & For Rent (0), For Sale (1) \\ \hline
+    bedrooms & Number & 0 to 20 \\ \hline
+    baths & Number & 0 to 20 \\ \hline
+    area\_sqft & Number & Area in square feet \\ \hline
+    year & Number & Year of the listing (2018 or 2019); the application always uses 2019 \\ \hline
+  \end{tabular}
+\end{table}
+
+\textbf{Training.} The data were split at random into 80\% for training (110,982 records) and 20\% for testing (27,746 records) and a gradient-boosted tree regression model (XGBoost \cite{chen2016xgboost}) was trained in Google Colab \cite{colab}. The settings were 500 trees, a maximum tree depth of 6, a learning rate of 0.05, a row subsample of 0.8 and a column subsample of 0.8. A linear regression model was trained as a baseline.
+
+\textbf{Export and deployment.} After training, the model was exported as a JSON text file (\texttt{model.txt}, 1,027,565 bytes) that stores the base score (16.063358), the feature names, the label encoders and, for each of the 500 trees (55,050 nodes in all), the arrays of the split feature, the split value or leaf value, the left and right child and the default direction. The web application evaluates this file in the browser (\algoref{alg:xgb}); no Python or server is needed at run time.
+
+\section{Algorithms}\label{sec:algorithms}
+
+\algoref{alg:xgb} is the core intelligent feature: the evaluation of the trained model in the browser. \algoref{alg:search} is the rule that decides whether a new listing matches a saved search and therefore creates a notification. \algoref{alg:visit} is the validation and storage of a visit request. All three are covered by the automated tests of \chapref{ch:testing}.
+
+\begin{algorithm}[H]
+  \caption{AI price prediction (XGBoost inference in the browser)}
+  \label{alg:xgb}
+  \begin{algorithmic}[1]
+    \Require city, type, purpose, area $a$ with unit, bedrooms $b$, bathrooms $t$
+    \Ensure estimated price $P$ and range $[0.8P,\,1.2P]$, or an error
+    \If{$a \leq 0$} \State \Return error ``valid positive area''
+    \EndIf
+    \State $s \gets a \times 272.251$ if unit is Marla; $a \times 272.251 \times 20$ if Kanal; $a$ if sq ft
+    \If{$s \leq 50$ \textbf{or} $s \geq 200000$} \State \Return error ``outside the trained range''
+    \EndIf
+    \If{$b \notin [0,20]$ \textbf{or} $t \notin [0,20]$} \State \Return error ``between 0 and 20''
+    \EndIf
+    \State $x \gets [\,\textsc{Enc}(\text{city}),\ \textsc{Enc}(\text{type}),\ \textsc{Enc}(\text{purpose}),\ b,\ t,\ s,\ 2019\,]$
+    \State $m \gets \text{baseScore}$
+    \For{each of the 500 trees}
+      \State $n \gets \text{root}$
+      \While{$n$ is not a leaf}
+        \If{$x[f_n] < \text{threshold}_n$} \State $n \gets \text{left}_n$
+        \Else \State $n \gets \text{right}_n$
+        \EndIf
+      \EndWhile
+      \State $m \gets m + \text{leaf}_n$
+    \EndFor
+    \State $P \gets e^{m} - 1$
+    \State \Return $P$, $0.8P$, $1.2P$
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+  \caption{Saved-search matching (alert rule)}
+  \label{alg:search}
+  \begin{algorithmic}[1]
+    \Require property $p$, saved search $q$
+    \Ensure true if $p$ matches $q$, otherwise false
+    \If{$q$ is not active \textbf{or} $p$ is not active} \State \Return false
+    \EndIf
+    \If{$q.\text{city}$ is set \textbf{and} $p$ is in a different city} \State \Return false
+    \EndIf
+    \If{$q.\text{type}$ is set \textbf{and} $p.\text{type} \neq q.\text{type}$} \State \Return false
+    \EndIf
+    \If{$q.\text{listingType}$ is set \textbf{and} it differs from $p.\text{listingType}$} \State \Return false
+    \EndIf
+    \If{$q.\text{maxPrice} > 0$ \textbf{and} $p.\text{price} > q.\text{maxPrice}$} \State \Return false
+    \EndIf
+    \If{$q.\text{minBedrooms} > 0$ \textbf{and} $p.\text{bedrooms} < q.\text{minBedrooms}$} \State \Return false
+    \EndIf
+    \If{some keyword of $q$ is missing from title, location, city and description of $p$} \State \Return false
+    \EndIf
+    \State \Return true
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+  \caption{Visit request validation and storage}
+  \label{alg:visit}
+  \begin{algorithmic}[1]
+    \Require property, buyer, seller, date $d$, time slot, phone $h$, visit type
+    \Ensure a pending visit and slot, or an error
+    \If{buyer = seller} \State \Return error ``cannot schedule a visit on your own listing''
+    \EndIf
+    \If{$d$ does not match YYYY-MM-DD} \State \Return error ``select a valid visit date''
+    \EndIf
+    \If{length of trimmed $h$ $< 5$} \State \Return error ``enter a valid contact phone number''
+    \EndIf
+    \State create visit document and slot document with status pending
+    \State commit both documents in one batch write
+    \State notify the seller (type viewing)
+    \State \Return the visit
+  \end{algorithmic}
+\end{algorithm}
+
+\figref{fig:flow} shows the flow chart of the price prediction process.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/d_flow.png}
+  \caption{Flow chart of the price prediction}
+  \label{fig:flow}
+\end{figure}
+
+\section{Training Results and Model Evaluation}\label{sec:training}
+
+\textbf{Dataset and set-up.} The model was evaluated on the 27,746 test records that were not used for training. The metrics are the coefficient of determination $R^2$, the mean absolute error (MAE) and the root mean squared error (RMSE), calculated on the prices in rupees. A linear regression model was the baseline.
+
+\begin{table}[H]
+  \centering
+  \caption{Evaluation results on the 27,746 test records}
+  \label{tab:results}
+  \begin{tabular}{|L{6.2cm}|L{4.2cm}|L{4.2cm}|}
+    \hline
+    \textbf{Metric} & \textbf{Linear regression} & \textbf{XGBoost (500 trees)} \\ \hline
+    $R^2$ on the test set & 0.164 & \textbf{0.8029} \\ \hline
+    Mean absolute error (MAE) & not recorded & about PKR 5.47 million (54.7 lakh) \\ \hline
+    Root mean squared error (RMSE) & not recorded & about PKR 11.3 million (113.0 lakh) \\ \hline
+    Mean percentage error & not recorded & 13.1\% \\ \hline
+  \end{tabular}
+\end{table}
+
+\tabref{tab:results} and \figref{fig:r2} show that XGBoost explains about 80\% of the variance of the prices on unseen data, against 16\% for the linear baseline. Prices depend on the property in a strongly non-linear way, so tree ensembles suit them better than a straight line.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{figures/ml_r2_compare.pdf}
+  \caption{$R^2$ of the baseline and of the XGBoost model on the test set}
+  \label{fig:r2}
+\end{figure}
+
+\figref{fig:scatter} plots predicted against actual prices for a sample of 3,000 test records. Most points lie close to the dashed line of perfect prediction, and the scatter becomes larger for expensive properties, where there are fewer examples. \figref{fig:errhist} shows the distribution of the percentage error: it is centred near zero, with a tail of over-predictions that raises the mean percentage error to 13.1\%. The last bar of the histogram collects all errors of 100\% or more.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{figures/ml_scatter.png}
+  \caption{Actual against predicted price on the test set (3,000 sample points, PKR millions)}
+  \label{fig:scatter}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{figures/ml_error_hist.png}
+  \caption{Distribution of the percentage prediction error on the test set}
+  \label{fig:errhist}
+\end{figure}
+
+\textbf{Feature importance.} \figref{fig:importance} shows two different measures. In the training notebook the \emph{gain} importance is dominated by \texttt{purpose} (0.934), because the price of a house for sale is of a different order of magnitude from its monthly rent, so separating sale from rent removes most of the error at once; area (0.034) and bedrooms (0.012) follow. The application also reports the \emph{split share}, the share of all 55,050 tree nodes that split on a feature: area 30.0\%, bedrooms 19.1\%, bathrooms 17.0\%, city 15.3\%, property type 11.6\%, year 4.0\% and purpose 3.0\%. The two measures answer different questions (how much error a feature removes, and how often the trees use it), so they do not conflict.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/ml_importance.pdf}
+  \caption{Feature importance: gain (training notebook) and split share (model file)}
+  \label{fig:importance}
+\end{figure}
+
+\textbf{Interpretation and limits.} An MAE of about PKR 5.47 million is large in absolute terms because sale prices reach hundreds of millions of rupees, while rents are small; the error should be read together with the $\pm$20\% range that the application shows. The model uses the listing price and not the final sale price, covers only 2018 and 2019 and has no neighbourhood feature (see \secref{sec:ch1limits}). The trend and forecast chart of the predictor is a projection that continues the difference between the model's 2018 and 2019 estimates; it is not a model output beyond 2019. \tabref{tab:verified} lists four estimates produced by the deployed model file.
+
+\begin{table}[H]
+  \centering
+  \caption{Estimates produced by the deployed model file}
+  \label{tab:verified}
+  \begin{tabular}{|L{6.2cm}|L{3.4cm}|L{5.0cm}|}
+    \hline
+    \textbf{Input} & \textbf{Estimate (PKR)} & \textbf{Range (PKR)} \\ \hline
+    Islamabad, House, For Sale, 4 bed, 4 bath, 10 Marla & 22,877,387 & 18,301,909 to 27,452,864 \\ \hline
+    Lahore, Flat, For Sale, 2 bed, 2 bath, 1,000 sq ft & about 4.15 million & about 3.32 to 4.98 million \\ \hline
+    Karachi, House, For Rent, 3 bed, 3 bath, 5 Marla & about 133,000 per month & about 107,000 to 160,000 \\ \hline
+    Rawalpindi, House, For Sale, 5 bed, 5 bath, 20 Marla & about 36.37 million & about 29.1 to 43.6 million \\ \hline
+  \end{tabular}
+\end{table}
+
+\section{Security Techniques}\label{sec:security}
+
+\tabref{tab:security} summarises the security techniques that are implemented.
+
+\begin{table}[H]
+  \centering
+  \caption{Security techniques}
+  \label{tab:security}
+  \begin{tabular}{|L{3.6cm}|L{4.2cm}|L{7.4cm}|}
+    \hline
+    \textbf{Technique} & \textbf{Where applied} & \textbf{How it works} \\ \hline
+    Authentication & Sign-in & Firebase Authentication with Google sign-in or e-mail and password; the application shows only the sign-in page to anonymous visitors \\ \hline
+    Authorisation (security rules) & Cloud Firestore & Rules allow a visit to be read only by its buyer and seller, allow only the buyer to create it with status ``pending'', and allow later changes only to ``accepted'' or ``rejected'' by the seller and to ``cancelled'' by the buyer \\ \hline
+    Field and type validation & Cloud Firestore & Rules require exactly the expected fields, string lengths, identifier patterns and a date pattern \\ \hline
+    Secret management & Express server & The Gemini API key is read from an environment variable on the server; the browser calls only \texttt{/api/gemini/*} \\ \hline
+    Input validation & Application services & Area, bedrooms, bathrooms, date and phone number are checked; identifiers are sanitised to letters, digits, underscore and hyphen; text lengths are limited \\ \hline
+    Data minimisation & Slot records & Availability records hold no phone number, e-mail or notes \\ \hline
+    Transport security & All connections & HTTPS between browser, server, Firebase and Gemini \\ \hline
+  \end{tabular}
+\end{table}
+
+\section{External APIs/SDKs}\label{sec:apis}
+
+\tabref{tab:apis} lists the external APIs and software development kits. The versions are those declared in the \texttt{package.json} file of the project.
+
+\begin{table}[H]
+  \centering
+  \caption{External APIs and SDKs}
+  \label{tab:apis}
+  \begin{tabular}{|L{3.1cm}|L{4.6cm}|L{3.4cm}|L{3.9cm}|}
+    \hline
+    \textbf{Name and version} & \textbf{Description} & \textbf{Purpose} & \textbf{Endpoint} \\ \hline
+    Firebase JS SDK 12.19 \cite{firestore,firebaseauth} & Client library for Firebase Authentication and Cloud Firestore & Sign-in, data storage and live updates & The Firebase project of the application (HTTPS) \\ \hline
+    @google/genai 3.7 \cite{gemini} & Client library for the Gemini API, used on the server & Chat, virtual-tour data and document analysis & \texttt{POST /api/\allowbreak gemini/\allowbreak chat}, \texttt{/virtual-\allowbreak tour} and \texttt{/analyze-\allowbreak document} \\ \hline
+    Express 4.21 \cite{express} & Web server framework & Serves the built application and the Gemini endpoints & Port 3000 (default) \\ \hline
+    React 19 and React Router 7 \cite{react} & User-interface library and routing & Pages and navigation & Not applicable (browser library) \\ \hline
+    Recharts 3.10 \cite{recharts} & Chart library & Price trend, area curve and city comparison & Not applicable \\ \hline
+    three.js 0.187 \cite{threejs} & WebGL library & 360-degree virtual-tour viewer & Not applicable \\ \hline
+  \end{tabular}
+\end{table}
+
+The server also contains a Gemini-based price endpoint (\texttt{POST /api/gemini/predict-price}), but the predictor page does not use it; all price estimates come from the trained XGBoost model.
+
+\section{User Interface}\label{sec:ui}
+
+This section shows the screens of the implemented system. The screenshots were taken from a demonstration session with the sample listings that are built into the application, so the names, prices and listings are sample data.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_login.jpg}
+  \caption{Login and sign-up screen with Google and e-mail sign-in and the choice of role}
+  \label{fig:scrlogin}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_home.jpg}
+  \caption{Home page with featured listings}
+  \label{fig:scrhome}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_search.jpg}
+  \caption{Property search with filters, saved-search alert and comparison}
+  \label{fig:scrsearch}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_detail.jpg}
+  \caption{Property detail page with gallery, 360-degree tour and agent panel}
+  \label{fig:scrdetail}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_predict.jpg}
+  \caption{AI price predictor showing the estimate, the price range and the trend chart}
+  \label{fig:scrpredict}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_visit.jpg}
+  \caption{Schedule property visit dialog with date and time-slot selection}
+  \label{fig:scrvisit}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_offer.jpg}
+  \caption{Submit purchase offer dialog with the payment method}
+  \label{fig:scroffer}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_calc.jpg}
+  \caption{Mortgage and installment calculator}
+  \label{fig:scrcalc}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_buyer.jpg}
+  \caption{Buyer dashboard with visits, offers and document analysis}
+  \label{fig:scrbuyer}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_agent.jpg}
+  \caption{Agent dashboard with client messages, notifications, offers and visit requests}
+  \label{fig:scragent}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_manage.jpg}
+  \caption{Property inventory page for managing listings}
+  \label{fig:scrmanage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/scr_chat.jpg}
+  \caption{Floating AI assistant chat window}
+  \label{fig:scrchat}
+\end{figure}
+
+\section{Deployment}\label{sec:deployment}
+
+\figref{fig:deploy} shows the deployment diagram. The user's device runs the single-page application bundle, which includes the model file. It communicates over HTTPS with the application server, which runs the Express program on Node.js and forwards the Gemini requests to Google, and, through the Firebase SDK, with Firebase Cloud, where Authentication and Cloud Firestore run. The model is trained offline in Google Colab and its exported file is copied into the project before the application is built.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/arch_deploy.pdf}
+  \caption{Deployment diagram of SmartProp AI}
+  \label{fig:deploy}
+\end{figure}
+
+To run the system, the developer installs the dependencies with \texttt{npm install}, stores the Gemini API key in the environment variable \texttt{GEMINI\_API\_KEY}, provides the Firebase configuration file of the project, and starts the server with \texttt{npm run dev}; for production the application is built with \texttt{npm run build} and the Express server serves the files of the \texttt{dist} folder. Without the key, only the Gemini features are unavailable; the price predictor, search, visits and offers continue to work.

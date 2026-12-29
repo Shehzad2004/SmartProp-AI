@@ -1,0 +1,242 @@
+\chapter{Requirement Analysis}\label{ch:req}
+
+This chapter analyses the requirements of SmartProp AI. It identifies the user classes, presents the use cases, derives the functional requirements from user-interface mockups, describes the main use cases in detail, shows the analysis-level system sequence diagram and states the non-functional requirements and external interfaces.
+
+\section{User Classes and Characteristics}\label{sec:userclasses}
+
+\tabref{tab:userclasses} lists the user classes of the system. A \emph{Registered User} is the general class: Buyer, Seller and Agent are specialisations of it and inherit its use cases (\figref{fig:usecase}).
+
+\begin{table}[H]
+  \centering
+  \caption{User classes and their characteristics}
+  \label{tab:userclasses}
+  \begin{tabular}{|L{2.6cm}|L{4.0cm}|L{4.4cm}|L{4.0cm}|}
+    \hline
+    \textbf{User class} & \textbf{Description} & \textbf{Main privileges} & \textbf{Characteristics} \\ \hline
+    Registered User & Any person who has signed in with Google or e-mail and password & Sign in, sign out, use the AI assistant, use the calculator & General public; no technical skill assumed \\ \hline
+    Buyer & Person who wants to buy or rent a property & Search, compare, save searches, estimate price, book visits, make offers, chat, analyse documents & Occasional use; wants quick, trustworthy price information \\ \hline
+    Seller & Owner who lists a property & List and manage properties, respond to visit requests & Occasional use; needs help pricing a property \\ \hline
+    Agent & Property professional who manages listings for clients & Manage listings, accept or reject offers, chat with clients & Frequent use; manages many listings and conversations \\ \hline
+    Gemini AI (secondary) & External generative AI service & Answers chat questions, returns virtual-tour data and document analysis & Called through the server with a secret key \\ \hline
+    Firebase (secondary) & External identity and database service & Authenticates users and stores all application data & Managed cloud service \\ \hline
+  \end{tabular}
+\end{table}
+
+\section{Use Case Diagram(s)}\label{sec:usecase}
+
+\figref{fig:usecase} shows the use case diagram. The primary actors are on the left and the secondary actors, Firebase Authentication and the Gemini AI service, are on the right. The use cases UC-04, UC-07 and UC-08 are described in detail in \secref{sec:detaileduc}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.6\textheight,width=0.95\textwidth,keepaspectratio]{figures/uc_main.pdf}
+  \caption{Use case diagram of SmartProp AI}
+  \label{fig:usecase}
+\end{figure}
+
+\section{Requirement Identifying Technique}\label{sec:mockup}
+
+The requirements were identified with the \emph{mockup} technique. Low-fidelity screens were drawn first for the main features, shown to the supervisor and the team, revised, and then every functional requirement was derived from an element of a mockup. \figref{fig:m1} to \figref{fig:m4} show the four main mockups: the AI price predictor (M1), property search (M2), property detail with visit booking and offer (M3) and the listing form (M4). The requirement table of \secref{sec:fr} refers to a mockup and an element for each requirement.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/mock_m1.pdf}
+  \caption{Mockup M1: AI price predictor}
+  \label{fig:m1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/mock_m2.pdf}
+  \caption{Mockup M2: property search}
+  \label{fig:m2}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/mock_m3.pdf}
+  \caption{Mockup M3: property detail with visit booking and offer}
+  \label{fig:m3}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/mock_m4.pdf}
+  \caption{Mockup M4: list a property}
+  \label{fig:m4}
+\end{figure}
+
+\section{Functional Requirements}\label{sec:fr}
+
+\tabref{tab:fr} lists the functional requirements at the feature level. Each has an identifier, a testable statement and a reference to the mockup element from which it was derived. Where a policy controls the behaviour, a business rule (BR) is given; the rules are tested with decision tables in \secref{sec:brtesting}.
+
+\begin{longtable}{|L{3.1cm}|L{6.8cm}|L{5.2cm}|}
+  \caption{Functional requirements}\label{tab:fr}\\
+  \hline
+  \textbf{Feature (mockup, UI element)} & \textbf{Functional requirement (ID: statement)} & \textbf{Business rule} \\ \hline
+  \endfirsthead
+  \hline
+  \textbf{Feature (mockup, UI element)} & \textbf{Functional requirement (ID: statement)} & \textbf{Business rule} \\ \hline
+  \endhead
+  Sign-in (M1, Login button) & FR1.1: The system shall let a user sign in with a Google account.\newline FR1.2: The system shall let a user register and sign in with an e-mail address and password.\newline FR1.3: The system shall show a role-based home page and navigation after sign-in. & BR-1: Access to data is limited by role and ownership; a user can change only the records that he or she owns. \\ \hline
+  Property search (M2, filter fields and Search button) & FR2.1: The system shall filter properties by city, type, listing type (sale or rent), maximum price, minimum bedrooms and keywords.\newline FR2.2: The system shall show the matching properties as cards with photograph, title, location, price and size. & BR-2: Only properties with status ``active'' are shown to buyers. \\ \hline
+  AI price estimate (M1, input fields and Estimate Price button) & FR3.1: The system shall accept city, property type, purpose, area with its unit, bedrooms and bathrooms.\newline FR3.2: The system shall reject invalid input with a clear message.\newline FR3.3: The system shall convert Marla and Kanal to square feet.\newline FR3.4: The system shall show the estimated price, the price range and the model confidence.\newline FR3.5: The system shall show the price of the same property in each supported city. & BR-3: Area must be between 50 and 200,000 sq ft; bedrooms and bathrooms between 0 and 20; the city, type and purpose must be supported values.\newline BR-4: 1 Marla = 272.251 sq ft and 1 Kanal = 20 Marla.\newline BR-5: Range = estimate $\pm$ 20\%. \\ \hline
+  Listing management (M4, form fields, Publish Listing, Edit and Delete) & FR4.1: The system shall let a seller or agent create a listing with details and photographs.\newline FR4.2: The system shall let the owner edit and delete his or her listings.\newline FR4.3: The system shall store the status of a listing (active, sold, rented or pending). & BR-1 (ownership). \\ \hline
+  Comparison and saved searches (M2, Compare and Save search buttons) & FR5.1: The system shall let a buyer compare several properties side by side.\newline FR5.2: The system shall let a buyer save a search.\newline FR5.3: The system shall notify the buyer when a new listing matches a saved search. & BR-6: A listing matches a saved search if the search is active, the listing is active, and its city, type, listing type, maximum price, minimum bedrooms and all keywords agree. \\ \hline
+  Visit booking (M3, Schedule a visit panel) & FR6.1: The system shall let a buyer request an in-person or virtual visit by date, time slot and phone number.\newline FR6.2: The system shall reject the request if the input is invalid.\newline FR6.3: The system shall notify the seller of a new request.\newline FR6.4: The system shall let the seller accept or reject a request and the buyer cancel it. & BR-7: A buyer cannot book a visit on his or her own listing; the date must be in the format YYYY-MM-DD; the phone number must have at least 5 characters.\newline BR-8: A slot in the past (or within 30 minutes) or already pending or accepted for the property is not offered.\newline BR-9: A seller may move a pending visit to accepted or rejected; a buyer may cancel a pending or accepted visit. \\ \hline
+  Offers (M3, Make an offer panel) & FR7.1: The system shall let a buyer submit an offer with an offered price and a payment method (cash, mortgage or installments).\newline FR7.2: The system shall let the agent accept or reject a pending offer.\newline FR7.3: The system shall let the buyer record a token deposit and a digital signature for an accepted offer. & BR-10: A new offer has the status ``pending''; the agent may set it to accepted or rejected; recording the token sets it to ``completed''.\newline BR-11: The token deposit is 2\% of the offered price and is only recorded (no real payment). \\ \hline
+  Chat and notifications (message page and notification centre) & FR8.1: The system shall let clients and agents exchange messages in real time.\newline FR8.2: The system shall create notifications for messages, inquiries, offers and viewings. & BR-1 (only the two participants can read a chat). \\ \hline
+  AI chatbot (floating chat button) & FR9.1: The system shall answer property, price and mortgage questions with the Gemini assistant.\newline FR9.2: The system shall show a clear error if the service is unavailable. & BR-12: The Gemini API key is kept on the server and is never sent to the browser. \\ \hline
+  Calculator (Calculator page) & FR10.1: The system shall calculate a mortgage or installment plan from the loan amount, down payment, interest rate and term in years. & --- \\ \hline
+  Virtual tour (M3, gallery) & FR11.1: The system shall generate room data for a 360-degree virtual tour of a property with Gemini and display it. & BR-12 \\ \hline
+  Document analysis (buyer dashboard) & FR12.1: The system shall send the text of a purchase document to Gemini and show a legality score, an analysis and recommendations. & BR-12 \\ \hline
+\end{longtable}
+
+\section{Detailed Use Case}\label{sec:detaileduc}
+
+\begin{table}[H]
+  \centering
+  \caption{Detailed use case: Estimate Price (AI)}
+  \label{tab:uc4}
+  \begin{tabular}{|L{3.6cm}|L{11.6cm}|}
+    \hline
+    \textbf{Use Case ID} & UC-04 \\ \hline
+    \textbf{Use Case Name} & Estimate Price (AI) \\ \hline
+    \textbf{Actor(s)} & Buyer or Seller (primary) \\ \hline
+    \textbf{Pre-condition} & The user is signed in and has opened the AI Predict page. \\ \hline
+    \textbf{Main Success Scenario} & 1. The user enters city, property type, purpose, area with unit, bedrooms and bathrooms.\newline
+      2. The user selects Estimate Price.\newline
+      3. The system converts the area to square feet and validates the input.\newline
+      4. The system evaluates the 500-tree model and calculates the price.\newline
+      5. The system shows the estimated price, the $\pm$20\% range, the confidence, the price per Marla and per square foot, the same-specification price in each city and the price against area size. \\ \hline
+    \textbf{Alternate Flow} & 3a. The area is zero, negative or outside 50 to 200,000 sq ft: the system shows an error message and no estimate.\newline
+      3b. Bedrooms or bathrooms are outside 0 to 20: the system shows an error message and no estimate. \\ \hline
+    \textbf{Post-condition} & The estimate is displayed; no data are stored. \\ \hline
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Detailed use case: Book Property Visit}
+  \label{tab:uc7}
+  \begin{tabular}{|L{3.6cm}|L{11.6cm}|}
+    \hline
+    \textbf{Use Case ID} & UC-07 \\ \hline
+    \textbf{Use Case Name} & Book Property Visit \\ \hline
+    \textbf{Actor(s)} & Buyer (primary); Seller (informed) \\ \hline
+    \textbf{Pre-condition} & The buyer is signed in and has opened the detail page of an active property that he or she does not own. \\ \hline
+    \textbf{Main Success Scenario} & 1. The buyer chooses the visit type (in person or virtual).\newline
+      2. The buyer chooses a date and an available time slot.\newline
+      3. The buyer enters a phone number and optional notes and confirms.\newline
+      4. The system validates the request.\newline
+      5. The system stores the visit and its slot with status ``pending''.\newline
+      6. The system notifies the seller.\newline
+      7. The system shows a confirmation to the buyer. \\ \hline
+    \textbf{Alternate Flow} & 4a. The buyer is the owner of the listing: the system shows ``You cannot schedule a property visit on your own listing.''\newline
+      4b. The date is not a valid date: the system shows ``Please select a valid visit date.''\newline
+      4c. The phone number is shorter than 5 characters: the system shows ``Please enter a valid contact phone number.''\newline
+      2a. The chosen slot is in the past or already taken: the slot is shown as unavailable. \\ \hline
+    \textbf{Post-condition} & A visit with status ``pending'' exists, and the seller has a notification. The seller can later accept or reject it, and the buyer can cancel it. \\ \hline
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Detailed use case: Make Offer}
+  \label{tab:uc8}
+  \begin{tabular}{|L{3.6cm}|L{11.6cm}|}
+    \hline
+    \textbf{Use Case ID} & UC-08 \\ \hline
+    \textbf{Use Case Name} & Make Offer \\ \hline
+    \textbf{Actor(s)} & Buyer (primary); Agent (decides) \\ \hline
+    \textbf{Pre-condition} & The buyer is signed in and has opened the detail page of an active property. \\ \hline
+    \textbf{Main Success Scenario} & 1. The buyer enters the offered price and chooses a payment method (cash, mortgage or installments).\newline
+      2. The buyer submits the offer.\newline
+      3. The system stores the offer with status ``pending'' and notifies the agent.\newline
+      4. The agent accepts the offer.\newline
+      5. The buyer opens the dashboard, signs digitally and records the token deposit (2\% of the offered price).\newline
+      6. The system sets the status to ``completed'' and keeps the transaction reference. \\ \hline
+    \textbf{Alternate Flow} & 4a. The agent rejects the offer: the status becomes ``rejected'' and the buyer sees the decision. \\ \hline
+    \textbf{Post-condition} & The offer is stored with its final status. The token deposit is a record only; no money is transferred. \\ \hline
+  \end{tabular}
+\end{table}
+
+\section{System Sequence Diagram (Analysis Level)}\label{sec:ssd}
+
+\figref{fig:ssd} shows the system sequence diagram of the use case Estimate Price (UC-04). The system is a single black box, \emph{:SmartProp AI}. The buyer sends one system event, \emph{enterPropertyDetails}, and the system answers either with a validation error or with the price estimate. The internal objects that perform these steps are shown later in the design sequence diagram of \secref{sec:designmodels}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/ssd_estimate.pdf}
+  \caption{System sequence diagram of the use case Estimate Price (UC-04)}
+  \label{fig:ssd}
+\end{figure}
+
+\section{Non-Functional Requirements}\label{sec:nfr}
+
+\tabref{tab:nfr} lists the non-functional requirements with a measurable criterion for each.
+
+\begin{table}[H]
+  \centering
+  \caption{Non-functional requirements}
+  \label{tab:nfr}
+  \begin{tabular}{|L{1.5cm}|L{2.6cm}|L{11.1cm}|}
+    \hline
+    \textbf{ID} & \textbf{Category} & \textbf{Requirement} \\ \hline
+    NFR-1 & Performance & A price estimate shall be calculated in the browser in under 1 second, without a network call. \\ \hline
+    NFR-2 & Accuracy & The model shall reach $R^2 \geq 0.80$ on unseen test data, and every estimate shall show a $\pm$20\% range. \\ \hline
+    NFR-3 & Security & Users shall be authenticated by Firebase Authentication, Firestore security rules shall limit data by role and owner, and the Gemini key shall stay on the server. \\ \hline
+    NFR-4 & Reliability & Invalid input shall produce a clear message and no estimate; an error boundary shall stop a failing component from breaking the whole page. \\ \hline
+    NFR-5 & Usability & The interface shall be responsive for phones, tablets and desktops, and a first-time user shall be able to obtain an estimate without training. \\ \hline
+    NFR-6 & Scalability & The system shall use a managed back end and a stateless server, so that more users need no code changes. \\ \hline
+    NFR-7 & Maintainability & Pages, components and services shall be separate typed TypeScript modules. \\ \hline
+    NFR-8 & Real-time updates & Chats, visits, offers and notifications shall update live through Firestore listeners. \\ \hline
+  \end{tabular}
+\end{table}
+
+\subsection{Reliability}
+
+The application validates every input before it is used. The estimator rejects an area of zero or less, an area outside 50 to 200,000 sq ft, bedrooms or bathrooms outside 0 to 20, and values that are not in the lists of supported cities and property types. The visit-booking service rejects a request made by the owner, an invalid date and a short phone number. If the Gemini service is not available, for example because of a missing key or an exhausted quota, the user sees a clear error and the rest of the application continues to work. An error boundary around the application prevents a rendering error from leaving a blank page. The price model is a fixed file, so the same input always gives the same estimate.
+
+\subsection{Usability}
+
+The interface uses Tailwind CSS \cite{tailwind} and a responsive layout that adapts to phone, tablet and desktop widths. The predictor uses plain labels (City, Property type, Purpose, Area, Bedrooms, Bathrooms), supports Marla, Kanal and square feet, which are the units used in Pakistani listings, and shows the result with a range and a comparison chart so that no explanation is needed. Error messages state what is wrong and how to correct it.
+
+\subsection{Performance}
+
+The model is a text file of 1,027,565 bytes with 500 trees and 55,050 nodes. In the automated tests (Node.js 22), the first call, which also parses the file, took about 23 ms; one complete estimate with the city comparison, the area curve and the trend took about 0.6 ms on average over 200 calls; and one tree-ensemble evaluation took about 0.017 ms on average over 2,000 calls. These figures were measured on the development machine and meet NFR-1; they are not browser measurements.
+
+\subsection{Security}
+
+Sign-in is handled by Firebase Authentication \cite{firebaseauth}. Cloud Firestore security rules \cite{firestore} restrict reads and writes: for example, a visit can be read only by its buyer or its seller, can be created only by the buyer with status ``pending'', and can later be changed only to ``accepted'' or ``rejected'' by the seller and to ``cancelled'' by the buyer. The Gemini API key is read from an environment variable by the Express server and is never sent to the browser. Slot records, which are readable by signed-in users to show availability, contain no phone number, e-mail address or notes.
+
+\section{External Interface Requirements}\label{sec:interfaces}
+
+\subsection{User Interface Requirements}
+
+The user interface is a single-page web application with these screens: Login, Home, Search, Property Detail (with visit booking, offer and virtual tour), AI Predictor, Mortgage Calculator, My Properties and List Property, Buyer Dashboard (visits, offers, documents and saved items), Agent Dashboard, and Messages. A floating chatbot button is available on every page. The mockups of the main screens are in \secref{sec:mockup}, and the screens of the implemented system are described in \secref{sec:ui}.
+
+\subsection{Software Interfaces}
+
+\tabref{tab:swinterfaces} lists the software interfaces of the system.
+
+\begin{table}[H]
+  \centering
+  \caption{Software interfaces}
+  \label{tab:swinterfaces}
+  \begin{tabular}{|L{3.2cm}|L{5.4cm}|L{6.6cm}|}
+    \hline
+    \textbf{Interface} & \textbf{Purpose} & \textbf{Interaction} \\ \hline
+    Firebase Authentication & Sign-in with Google or e-mail and password & Firebase JavaScript SDK over HTTPS \\ \hline
+    Cloud Firestore & Storage of all application data and live updates & Firebase JavaScript SDK over HTTPS \\ \hline
+    Gemini API & Chatbot, virtual-tour data and document analysis & Express server endpoints \texttt{/api/gemini/*}, called with \texttt{POST} and JSON \\ \hline
+    Web browser & Runs the application and the price model & Modern browser with JavaScript and WebGL \\ \hline
+  \end{tabular}
+\end{table}
+
+\subsection{Hardware Interfaces}
+
+The system has no special hardware interface. It runs in the web browser of a computer, tablet or phone. The server needs only a machine that can run Node.js.
+
+\subsection{Communications Interfaces}
+
+All communication between the browser, the server, Firebase and the Gemini API uses HTTPS. The browser talks to the Express server with JSON over HTTP \texttt{POST} requests, and it talks to Firebase through the Firebase SDK, which keeps a live connection for real-time updates.

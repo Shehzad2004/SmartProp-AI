@@ -1,0 +1,401 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isChatParticipant(chatId) {
+      return isSignedIn() && (
+        get(/databases/$(database)/documents/chats/$(chatId)).data.clientId == request.auth.uid ||
+        get(/databases/$(database)/documents/chats/$(chatId)).data.agentId == request.auth.uid
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'phoneNumber', 'agencyName', 'isVerified', 'createdAt'])
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 256
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['buyer_seller', 'buyer', 'seller', 'agent']
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2000))
+        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 32))
+        && (!('agencyName' in data) || (data.agencyName is string && data.agencyName.size() <= 120))
+        && (!('isVerified' in data) || data.isVerified is bool)
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidAgentProfile(data, agentId) {
+      return data.keys().hasAll(['uid', 'displayName', 'agencyName', 'specialty', 'city', 'isOnline', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'agencyName', 'specialty', 'city', 'isOnline', 'createdAt'])
+        && data.uid == agentId && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.agencyName is string && data.agencyName.size() <= 120
+        && data.specialty is string && data.specialty.size() <= 120
+        && data.city is string && data.city.size() <= 60
+        && data.isOnline is bool
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidProperty(data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.price is number && data.price > 0
+        && data.ownerId == request.auth.uid
+        && data.type in ['house', 'apartment', 'plot', 'commercial']
+        && data.listingType in ['sell', 'rent'];
+    }
+
+    function isValidChatThread(data) {
+      return data.keys().hasAll(['id', 'clientId', 'clientName', 'agentId', 'agentName', 'propertyId', 'propertyTitle', 'lastMessage', 'lastMessageSenderId', 'unreadByAgent', 'unreadByClient', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'clientId', 'clientName', 'agentId', 'agentName', 'propertyId', 'propertyTitle', 'lastMessage', 'lastMessageSenderId', 'unreadByAgent', 'unreadByClient', 'status', 'createdAt', 'updatedAt'])
+        && data.id is string && isValidId(data.id)
+        && data.clientId is string && isValidId(data.clientId)
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100
+        && data.agentId is string && isValidId(data.agentId)
+        && data.agentName is string && data.agentName.size() >= 1 && data.agentName.size() <= 100
+        && data.propertyId is string && data.propertyId.size() <= 128
+        && data.propertyTitle is string && data.propertyTitle.size() <= 200
+        && data.lastMessage is string && data.lastMessage.size() <= 500
+        && data.lastMessageSenderId is string && isValidId(data.lastMessageSenderId)
+        && data.unreadByAgent is int && data.unreadByAgent >= 0 && data.unreadByAgent <= 10000
+        && data.unreadByClient is int && data.unreadByClient >= 0 && data.unreadByClient <= 10000
+        && data.status in ['active', 'archived']
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidMessage(data, chatId) {
+      return data.keys().hasAll(['id', 'chatId', 'clientId', 'agentId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'chatId', 'clientId', 'agentId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.id is string && isValidId(data.id)
+        && data.chatId == chatId
+        && data.clientId is string && isValidId(data.clientId)
+        && data.agentId is string && isValidId(data.agentId)
+        && data.senderId == request.auth.uid && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && data.senderRole in ['buyer_seller', 'buyer', 'seller', 'agent']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidClientNotification(data) {
+      return data.keys().hasAll(['id', 'agentId', 'clientId', 'clientName', 'type', 'title', 'body', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'agentId', 'clientId', 'clientName', 'type', 'title', 'body', 'propertyId', 'propertyTitle', 'chatId', 'read', 'createdAt'])
+        && data.id is string && isValidId(data.id)
+        && data.agentId is string && isValidId(data.agentId)
+        && data.clientId is string && isValidId(data.clientId)
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100
+        && data.type in ['message', 'inquiry', 'offer', 'viewing']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 500
+        && (!('propertyId' in data) || (data.propertyId is string && data.propertyId.size() <= 128))
+        && (!('propertyTitle' in data) || (data.propertyTitle is string && data.propertyTitle.size() <= 200))
+        && (!('chatId' in data) || (data.chatId is string && data.chatId.size() <= 128))
+        && data.read is bool
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidSavedSearch(data, userId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'queryText', 'city', 'propertyType', 'listingType', 'maxPrice', 'minBedrooms', 'isActive', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'name', 'queryText', 'city', 'propertyType', 'listingType', 'maxPrice', 'minBedrooms', 'isActive', 'createdAt'])
+        && data.id is string && isValidId(data.id)
+        && data.userId == userId && data.userId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.queryText is string && data.queryText.size() <= 120
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 60
+        && data.propertyType in ['all', 'house', 'apartment', 'plot', 'commercial']
+        && data.listingType in ['all', 'sell', 'rent']
+        && data.maxPrice is number && data.maxPrice >= 0
+        && data.minBedrooms is int && data.minBedrooms >= 0 && data.minBedrooms <= 50
+        && data.isActive is bool
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidNotification(data, userId) {
+      return data.keys().hasAll(['id', 'userId', 'searchId', 'searchName', 'propertyId', 'propertyTitle', 'propertyLocation', 'propertyPrice', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'searchId', 'searchName', 'propertyId', 'propertyTitle', 'propertyLocation', 'propertyPrice', 'propertyImage', 'read', 'createdAt'])
+        && data.id is string && isValidId(data.id)
+        && data.userId == userId && data.userId == request.auth.uid
+        && data.searchId is string && isValidId(data.searchId)
+        && data.searchName is string && data.searchName.size() >= 1 && data.searchName.size() <= 120
+        && data.propertyId is string && isValidId(data.propertyId)
+        && data.propertyTitle is string && data.propertyTitle.size() >= 1 && data.propertyTitle.size() <= 200
+        && data.propertyLocation is string && data.propertyLocation.size() >= 1 && data.propertyLocation.size() <= 200
+        && data.propertyPrice is number && data.propertyPrice >= 0
+        && (!('propertyImage' in data) || (data.propertyImage is string && data.propertyImage.size() <= 2000))
+        && data.read is bool
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidVisit(data, visitId) {
+      return data.keys().hasAll(['id', 'propertyId', 'propertyTitle', 'propertyLocation', 'buyerId', 'buyerName', 'buyerEmail', 'buyerPhone', 'sellerId', 'visitDate', 'visitTime', 'visitType', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'propertyId', 'propertyTitle', 'propertyLocation', 'propertyImage', 'buyerId', 'buyerName', 'buyerEmail', 'buyerPhone', 'sellerId', 'visitDate', 'visitTime', 'visitType', 'status', 'notes', 'sellerNote', 'createdAt', 'updatedAt'])
+        && data.id == visitId && isValidId(data.id)
+        && data.propertyId is string && isValidId(data.propertyId)
+        && data.propertyTitle is string && data.propertyTitle.size() >= 1 && data.propertyTitle.size() <= 200
+        && data.propertyLocation is string && data.propertyLocation.size() >= 1 && data.propertyLocation.size() <= 200
+        && (!('propertyImage' in data) || (data.propertyImage is string && data.propertyImage.size() <= 2000))
+        && data.buyerId is string && isValidId(data.buyerId)
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 100
+        && data.buyerEmail is string && data.buyerEmail.size() >= 3 && data.buyerEmail.size() <= 256
+        && data.buyerPhone is string && data.buyerPhone.size() >= 5 && data.buyerPhone.size() <= 32
+        && data.sellerId is string && isValidId(data.sellerId)
+        && data.buyerId != data.sellerId
+        && data.visitDate is string && data.visitDate.size() == 10 && data.visitDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.visitTime is string && data.visitTime.size() >= 4 && data.visitTime.size() <= 20
+        && data.visitType in ['in_person', 'virtual']
+        && data.status in ['pending', 'accepted', 'rejected', 'cancelled']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('sellerNote' in data) || (data.sellerNote is string && data.sellerNote.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidVisitSlot(data, visitId) {
+      return data.keys().hasAll(['id', 'propertyId', 'buyerId', 'sellerId', 'visitDate', 'visitTime', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'propertyId', 'buyerId', 'sellerId', 'visitDate', 'visitTime', 'status', 'createdAt', 'updatedAt'])
+        && data.id == visitId && isValidId(data.id)
+        && data.propertyId is string && isValidId(data.propertyId)
+        && data.buyerId is string && isValidId(data.buyerId)
+        && data.sellerId is string && isValidId(data.sellerId)
+        && data.buyerId != data.sellerId
+        && data.visitDate is string && data.visitDate.size() == 10 && data.visitDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.visitTime is string && data.visitTime.size() >= 4 && data.visitTime.size() <= 20
+        && data.status in ['pending', 'accepted', 'rejected', 'cancelled']
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    // --- Collections ---
+    // CONNECTION TEST
+    match /test/{docId} {
+      allow read: if true;
+    }
+
+    // USERS (Private PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidId(userId) && isValidUser(incoming())
+                    && incoming().uid == existing().uid
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().diff(existing()).affectedKeys().hasOnly([
+                      'displayName', 'photoURL', 'role', 'phoneNumber', 'agencyName', 'isVerified'
+                    ]);
+    }
+
+    // PUBLIC AGENT DIRECTORY (Non-PII directory for signed-in users)
+    match /agents/{agentId} {
+      allow get: if isSignedIn() && isValidId(agentId);
+      allow list: if isSignedIn() && resource.data.isOnline in [true, false];
+      allow create: if isOwner(agentId) && isValidId(agentId) && isValidAgentProfile(incoming(), agentId);
+      allow update: if isOwner(agentId) && isValidId(agentId) && isValidAgentProfile(incoming(), agentId)
+                    && incoming().uid == existing().uid
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().diff(existing()).affectedKeys().hasOnly([
+                      'displayName', 'agencyName', 'specialty', 'city', 'isOnline'
+                    ]);
+      allow delete: if isOwner(agentId) && isValidId(agentId);
+    }
+
+    // PROPERTIES
+    match /properties/{propertyId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidProperty(incoming()) && isValidId(propertyId);
+      allow update: if isSignedIn() && isValidProperty(incoming()) && isValidId(propertyId) && (
+        isOwner(existing().ownerId) || (existing().agentId != null && isOwner(existing().agentId))
+      );
+      allow delete: if isSignedIn() && isOwner(existing().ownerId) && isValidId(propertyId);
+    }
+
+    // INQUIRIES
+    match /inquiries/{inquiryId} {
+      allow get: if isSignedIn() && (isOwner(existing().senderId) || isOwner(existing().receiverId));
+      allow list: if isSignedIn() && (resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid);
+      allow create: if isSignedIn() && incoming().senderId == request.auth.uid && isValidId(inquiryId);
+      allow update: if isSignedIn() && isOwner(existing().receiverId) && isValidId(inquiryId)
+                     && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+    }
+
+    // CLIENT-AGENT CHATS
+    match /chats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId)
+                 && (existing().clientId == request.auth.uid || existing().agentId == request.auth.uid);
+      allow list: if isSignedIn()
+                  && (resource.data.clientId == request.auth.uid || resource.data.agentId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(chatId) && isValidChatThread(incoming())
+                    && (incoming().clientId == request.auth.uid || incoming().agentId == request.auth.uid);
+      allow update: if isSignedIn() && isValidId(chatId) && isValidChatThread(incoming())
+                    && (existing().clientId == request.auth.uid || existing().agentId == request.auth.uid)
+                    && incoming().id == existing().id
+                    && incoming().clientId == existing().clientId
+                    && incoming().agentId == existing().agentId
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().diff(existing()).affectedKeys().hasOnly([
+                      'lastMessage', 'lastMessageSenderId', 'unreadByAgent', 'unreadByClient', 'status', 'updatedAt', 'propertyId', 'propertyTitle'
+                    ]);
+    }
+
+    match /chats/{chatId}/messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(chatId) && isValidId(messageId)
+                 && (existing().clientId == request.auth.uid || existing().agentId == request.auth.uid);
+      allow list: if isSignedIn()
+                  && (resource.data.clientId == request.auth.uid || resource.data.agentId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(chatId) && isValidId(messageId)
+                    && isValidMessage(incoming(), chatId)
+                    && isChatParticipant(chatId)
+                    && incoming().clientId == get(/databases/$(database)/documents/chats/$(chatId)).data.clientId
+                    && incoming().agentId == get(/databases/$(database)/documents/chats/$(chatId)).data.agentId;
+    }
+
+    // AGENT CLIENT NOTIFICATIONS
+    match /clientNotifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId)
+                 && (existing().agentId == request.auth.uid || existing().clientId == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.agentId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(notificationId)
+                    && isValidClientNotification(incoming())
+                    && incoming().clientId == request.auth.uid
+                    && incoming().read == false;
+      allow update: if isSignedIn() && isValidId(notificationId)
+                    && isValidClientNotification(incoming())
+                    && existing().agentId == request.auth.uid
+                    && incoming().id == existing().id
+                    && incoming().agentId == existing().agentId
+                    && incoming().clientId == existing().clientId
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().agentId == request.auth.uid;
+    }
+
+    // SAVED PROPERTIES
+    match /users/{userId}/savedProperties/{propertyId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // SAVED SEARCHES (Alert Criteria)
+    match /users/{userId}/savedSearches/{searchId} {
+      allow get: if isOwner(userId) && isValidId(searchId);
+      allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId) && isValidId(searchId) && isValidSavedSearch(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(searchId)
+        && isValidSavedSearch(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'isActive', 'name', 'queryText', 'city', 'propertyType', 'listingType', 'maxPrice', 'minBedrooms'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(searchId);
+    }
+
+    // REAL-TIME PROPERTY NOTIFICATIONS
+    match /users/{userId}/notifications/{notificationId} {
+      allow get: if isOwner(userId) && isValidId(notificationId);
+      allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId) && isValidId(notificationId) && isValidNotification(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(notificationId)
+        && isValidNotification(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isOwner(userId) && isValidId(notificationId);
+    }
+
+    // OFFERS / BOOKINGS
+    match /offers/{offerId} {
+      allow get: if isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow create: if isSignedIn() && incoming().buyerId == request.auth.uid && incoming().status == 'pending' && isValidId(offerId);
+      allow update: if isSignedIn() && isValidId(offerId) && (
+        (resource.data.sellerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        (resource.data.buyerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'tokenAmountPaid', 'transactionId', 'digitalSignature']))
+      );
+    }
+
+    // PROPERTY VISIT BOOKINGS (PII isolated to buyer & seller)
+    match /visits/{visitId} {
+      allow get: if isSignedIn() && isValidId(visitId)
+                 && (existing().buyerId == request.auth.uid || existing().sellerId == request.auth.uid);
+      allow list: if isSignedIn()
+                  && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(visitId) && isValidVisit(incoming(), visitId)
+                    && incoming().buyerId == request.auth.uid
+                    && incoming().status == 'pending'
+                    && existsAfter(/databases/$(database)/documents/propertyVisitSlots/$(visitId));
+      allow update: if isSignedIn() && isValidId(visitId) && isValidVisit(incoming(), visitId)
+                    && existing().status in ['pending', 'accepted']
+                    && incoming().id == existing().id
+                    && incoming().propertyId == existing().propertyId
+                    && incoming().propertyTitle == existing().propertyTitle
+                    && incoming().propertyLocation == existing().propertyLocation
+                    && incoming().buyerId == existing().buyerId
+                    && incoming().buyerName == existing().buyerName
+                    && incoming().buyerEmail == existing().buyerEmail
+                    && incoming().buyerPhone == existing().buyerPhone
+                    && incoming().sellerId == existing().sellerId
+                    && incoming().visitDate == existing().visitDate
+                    && incoming().visitTime == existing().visitTime
+                    && incoming().visitType == existing().visitType
+                    && incoming().createdAt == existing().createdAt
+                    && getAfter(/databases/$(database)/documents/propertyVisitSlots/$(visitId)).data.status == incoming().status
+                    && (
+                      (existing().sellerId == request.auth.uid
+                        && incoming().status in ['accepted', 'rejected']
+                        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sellerNote', 'updatedAt'])) ||
+                      (existing().buyerId == request.auth.uid
+                        && incoming().status == 'cancelled'
+                        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                    );
+    }
+
+    // NON-PII PROPERTY VISIT AVAILABILITY SLOTS
+    match /propertyVisitSlots/{visitId} {
+      allow get: if isSignedIn() && isValidId(visitId);
+      allow list: if isSignedIn() && resource.data.propertyId is string;
+      allow create: if isSignedIn() && isValidId(visitId) && isValidVisitSlot(incoming(), visitId)
+                    && incoming().buyerId == request.auth.uid
+                    && incoming().status == 'pending'
+                    && existsAfter(/databases/$(database)/documents/visits/$(visitId));
+      allow update: if isSignedIn() && isValidId(visitId) && isValidVisitSlot(incoming(), visitId)
+                    && existing().status in ['pending', 'accepted']
+                    && incoming().id == existing().id
+                    && incoming().propertyId == existing().propertyId
+                    && incoming().buyerId == existing().buyerId
+                    && incoming().sellerId == existing().sellerId
+                    && incoming().visitDate == existing().visitDate
+                    && incoming().visitTime == existing().visitTime
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                    && getAfter(/databases/$(database)/documents/visits/$(visitId)).data.status == incoming().status
+                    && (
+                      (existing().sellerId == request.auth.uid && incoming().status in ['accepted', 'rejected']) ||
+                      (existing().buyerId == request.auth.uid && incoming().status == 'cancelled')
+                    );
+    }
+  }
+}

@@ -1,0 +1,214 @@
+\chapter{Introduction and Problem Definition}\label{ch:intro}
+
+This chapter introduces SmartProp AI, a web-based house buying, selling and renting marketplace with built-in price prediction. It describes the background and the problem that the project addresses, the proposed solution, the objectives, scope, limitations and modules, a review of related literature and systems, the tools and methodology used, the contribution of the project and its relevance to the courses studied.
+
+\section{Overview of the Project}\label{sec:overview}
+
+SmartProp AI is a web application through which buyers, sellers and agents can list, search, rent and buy houses and other properties in one place. A buyer can search and filter listings, compare properties, save searches, book an in-person or virtual visit, make an offer and chat with the agent. Sellers and agents publish listings, respond to visit requests and decide on offers. The key feature that sets the system apart is an artificial intelligence (AI) price predictor: an XGBoost model \cite{chen2016xgboost}, trained on Pakistani property listings, that estimates a fair price from the city, property type, purpose, area, bedrooms and bathrooms and displays it with a $\pm$20\% range.
+
+The system is a React and TypeScript single-page application \cite{react} with an Express server \cite{express} and Google Firebase \cite{firestore,firebaseauth} as the managed back end. The trained model is exported as a text file and evaluated inside the browser, so the estimate appears instantly without a network call. The Google Gemini API \cite{gemini} powers a chatbot, the generation of 360-degree virtual-tour data and the analysis of purchase documents. The work followed an object-oriented approach with an incremental process.
+
+The rest of the report is organised as follows. \chapref{ch:req} analyses the requirements. \chapref{ch:design} presents the architecture and design models. \chapref{ch:impl} describes the implementation, including the machine learning model and its evaluation. \chapref{ch:testing} reports the testing. \chapref{ch:conclusion} concludes the report and proposes future work.
+
+\section{Vision Statement}
+
+\makebox[2.6cm][l]{\textbf{For}}home buyers, sellers and property agents in Pakistan\\
+\makebox[2.6cm][l]{\textbf{Who}}struggle to judge whether a property price is fair and to manage visits and offers in one place,\\
+\makebox[2.6cm][l]{\textbf{The}}SmartProp AI\\
+\makebox[2.6cm][l]{\textbf{Is}}a web-based real-estate marketplace\\
+\makebox[2.6cm][l]{\textbf{That}}lets users list, search, visit and make offers on properties and shows an AI price estimate with a $\pm$20\% range.\\
+\makebox[2.6cm][l]{\textbf{Unlike}}existing property portals that only advertise listings,\\
+\makebox[2.6cm][l]{\textbf{Our product}}gives a data-driven price estimate and handles visits, offers and chat on one real-time platform.
+
+\section{Project Background}
+
+Real estate is a large part of the economy of Pakistan, and buying a house is the biggest financial decision many families make. Property is advertised on online portals such as Zameen.com \cite{zameen} and Graana.com \cite{graana}, where thousands of listings can be filtered by city, area, price and the number of rooms. A listing, however, shows only the price that the seller or agent has chosen.
+
+The price of a property depends on many factors at once: the city and neighbourhood, the type of property, its area, the number of bedrooms and bathrooms, and whether it is for sale or for rent. The economic literature calls this the hedonic pricing view, in which the price of a house is explained by the sum of the value of its characteristics \cite{rosen1974,harrison1978}. Machine learning methods, and tree-based ensembles in particular, can learn this relationship from past listings and have been used successfully for housing price prediction \cite{park2015,truong2020}. This project applies that idea to Pakistani listings and combines it with the everyday workflow of a property marketplace.
+
+\section{Problem Statement}
+
+Property prices in Pakistan are difficult for an ordinary person to judge. Buyers cannot tell whether an asking price is fair and so risk overpaying; sellers risk asking too much, which leaves a property unsold for a long time, or too little, which loses money. In practice the valuation is largely guesswork or the opinion of an agent, and two agents may give very different figures for the same house.
+
+The steps that follow a search are also scattered. A buyer finds a listing on a portal, then arranges a visit by telephone, negotiates the price in messages or in person, and has no record of the visit request or the offer. A seller or agent has no organised view of visit requests and offers for each listing, so time slots can be double-booked and offers can be lost. Buyers who receive a sale agreement also have no easy way to understand its key terms before they sign.
+
+\section{Current System}
+
+Currently, a person who wants to buy or sell a house in Pakistan uses online property portals \cite{zameen,graana}, social media groups and local agents. The portals provide listings, filters and a contact button. The price is entered by the advertiser, and the portal does not tell the buyer whether it is reasonable. The next steps happen outside the portal:
+
+\begin{itemize}
+  \item the buyer telephones or messages the agent to ask whether the property is still available;
+  \item a visit is arranged by phone, with no shared calendar, so a time slot can be given to two buyers;
+  \item the price is negotiated verbally, and there is no record of the offer or its payment method;
+  \item a deposit is paid in person, and the agreement is read only when it is signed.
+\end{itemize}
+
+The limitations of the current system are therefore the absence of an independent price indicator, the lack of integrated visit scheduling and offer tracking, and the lack of assistance for understanding documents.
+
+\section{Problem Solution}
+
+SmartProp AI brings these steps into one platform. A trained XGBoost model gives every user an instant price estimate with a $\pm$20\% range, so that the asking price can be compared with a data-driven figure. Visits are booked by choosing a date and a time slot, and the booking screen disables a slot that is already pending or accepted for that property. Offers are recorded with the offered price and payment method (cash, mortgage or installments) and are accepted or rejected by the agent. Real-time chat and notifications keep all parties informed. The Gemini assistant answers property, price and mortgage questions, and it can analyse the text of a purchase document and return a legality score, an analysis and recommendations.
+
+\section{Objectives of the Proposed System}
+
+\noindent OB-1: Train an XGBoost model on Pakistani property listings that reaches a test $R^2$ of at least 0.80 on unseen data and run it inside the web application.\\
+OB-2: Show every price estimate with a $\pm$20\% range and a comparison of the same property across the five supported cities.\\
+OB-3: Provide role-based access for buyers, sellers and agents with secure sign-in (Google or e-mail and password).\\
+OB-4: Allow users to search and filter listings and to save searches, with an alert when a new listing matches a saved search.\\
+OB-5: Allow buyers to book in-person or virtual visits and to make offers, and allow sellers and agents to accept or reject them.\\
+OB-6: Provide real-time chat and notifications between clients and agents.\\
+OB-7: Provide Gemini-based assistance for questions, 360-degree virtual-tour data and document analysis.\\
+OB-8: Verify the core logic with automated tests and document the results.
+
+\section{Scope}
+
+The scope of the project is a working web application for the residential property market of five Pakistani cities: Karachi, Lahore, Islamabad, Rawalpindi and Faisalabad. The system supports three working roles, buyer, seller and agent, and users sign in with a Google account or with an e-mail address and password. Sellers and agents create, edit and delete property listings with photographs and details. Buyers search and filter the listings by city, type, price, bedrooms and sale or rent, and can compare properties and save searches. A saved search generates a notification when a new active listing matches its criteria. The price predictor estimates the price of a house, flat or other residential property from seven inputs and shows the estimate with a $\pm$20\% range and a comparison across the five cities. Buyers can book in-person or virtual visits, and the seller accepts or rejects each request. Buyers can submit offers with a payment method, and the agent accepts or rejects them; after acceptance the buyer can record a token deposit with a digital signature. Clients and agents exchange messages in real time and receive notifications. The Gemini assistant answers questions, generates data for a 360-degree virtual tour and analyses the text of purchase documents. A mortgage and installment calculator is also provided. The system is a responsive web application that runs in a modern browser on a computer, tablet or phone. The scope does not include native mobile applications, real payment-gateway integration, an administration panel with listing moderation, regional-language interfaces, live bank interest-rate data or area-wise price heatmaps.
+
+\subsection{Limitations/Constraints}\label{sec:ch1limits}
+
+\noindent LI-1: The price model supports only five cities (Karachi, Lahore, Islamabad, Rawalpindi and Faisalabad) and seven property types; other values are rejected.\\
+LI-2: The model was trained on listings from Zameen.com collected up to 2019, so it does not reflect later price changes, and it uses the listing price rather than the final sale price.\\
+LI-3: The model uses seven inputs and does not use the exact neighbourhood, so two properties in different areas of one city receive the same estimate.\\
+LI-4: The accepted area is between 50 and 200,000 square feet, and bedrooms and bathrooms must be between 0 and 20.\\
+LI-5: Token deposits are only recorded in the database; no real money is transferred.\\
+LI-6: The system needs an internet connection, a Firebase project and a Gemini API key; the Gemini features do not work without the key or when the quota is exhausted.\\
+LI-7: An administrator role exists in the data model, but no administration panel is implemented.\\
+LI-8: The trend and forecast chart of the predictor is a projection that continues the difference between the model's 2018 and 2019 estimates; it is not a model output beyond 2019.\\
+LI-9: The listing card shows a heart icon and the data model has a saved-properties collection, but saving a single property is not yet connected in the interface; buyers save searches instead.
+
+\section{Modules}
+
+\textbf{Module 1: Authentication and User Management}\\
+FE-1: Sign in with a Google account or with an e-mail address and password.\\
+FE-2: Role-based home page and navigation for buyers, sellers and agents.\\[4pt]
+\textbf{Module 2: Property Listing Management}\\
+FE-1: Create, edit and delete property listings with photographs.\\
+FE-2: View and manage own listings and their status (active, sold, rented, pending).\\[4pt]
+\textbf{Module 3: Search and Discovery}\\
+FE-1: Search and filter properties by city, type, price, bedrooms and sale or rent.\\
+FE-2: Compare properties side by side.\\
+FE-3: Save searches and receive notifications for matching new listings.\\[4pt]
+\textbf{Module 4: AI Price Prediction}\\
+FE-1: Estimate the price from city, type, purpose, area, bedrooms and bathrooms.\\
+FE-2: Show the $\pm$20\% range, the confidence figure and the same-specification comparison across cities.\\
+FE-3: Show how the price changes with area size.\\[4pt]
+\textbf{Module 5: Visits and Offers}\\
+FE-1: Book an in-person or virtual visit by choosing a date and a time slot.\\
+FE-2: Let the seller accept or reject a visit, and let the buyer cancel it.\\
+FE-3: Submit an offer with a payment method; the agent accepts or rejects it.\\
+FE-4: Record a token deposit and a digital signature for an accepted offer.\\[4pt]
+\textbf{Module 6: Communication}\\
+FE-1: Real-time chat between clients and agents.\\
+FE-2: Notifications for messages, inquiries, offers and viewings.\\[4pt]
+\textbf{Module 7: Gemini AI Assistance}\\
+FE-1: Chatbot for property, price and mortgage questions.\\
+FE-2: Generation of 360-degree virtual-tour room data for a property.\\
+FE-3: Analysis of the text of a purchase document.\\[4pt]
+\textbf{Module 8: Financial Tools}\\
+FE-1: Mortgage and installment calculator.
+
+\section{Deliverables and Development Requirements}
+
+The deliverables of the project are:
+\begin{itemize}
+  \item the SmartProp AI web application (front end and Express server) with its source code;
+  \item the trained XGBoost model, exported as a text file, and the training notebook;
+  \item the Firestore data model and security rules;
+  \item the automated test suite and its results;
+  \item this report and the project presentations.
+\end{itemize}
+
+The development requirements are a computer with a modern browser, Node.js and a package manager, a code editor, a Google Colab account \cite{colab} for model training, a Firebase project (Authentication and Cloud Firestore) and a Gemini API key. The training data are the Zameen.com listings that were collected for the project.
+
+\section{Related System Analysis/Literature Review}
+
+\subsection{Literature Review}\label{sec:litreview}
+
+Housing price prediction is a well-studied regression problem. Early economic work explained the price of a house as the sum of the values of its characteristics, an idea known as hedonic pricing \cite{rosen1974}, and applied it to housing data \cite{harrison1978}. Modern work replaces the linear form with machine learning. Park and Bae compared several algorithms on housing data from Fairfax County, Virginia, and found that a rule-based and ensemble approach gave lower errors than a simple baseline \cite{park2015}. Truong et al.\ compared hybrid and stacked regression techniques with random forest and XGBoost on housing data and reported that tree-based ensembles with careful tuning predict prices well \cite{truong2020}.
+
+The algorithms behind these results are gradient boosting \cite{friedman2001} and its scalable implementation XGBoost \cite{chen2016xgboost}, which builds trees one after another, each correcting the errors of the previous ones, with regularisation to avoid over-fitting. Random forests \cite{breiman2001} average many independent trees and are a common alternative. Both are available in standard libraries \cite{pedregosa2011}. Tree ensembles handle mixed inputs such as a city name and an area in square feet, and they do not need the inputs to be scaled, which suits property data.
+
+Most published studies stop at a model and an accuracy figure. They rarely deliver the model inside a marketplace where the same user can search, visit and make an offer. The gap that this project fills is a complete, role-based marketplace for Pakistan in which a model trained on local listings runs in the browser and its estimate is shown with its range next to the listing workflow.
+
+\subsection{Related System Analysis}
+
+\textbf{Zameen.com} \cite{zameen} is a large Pakistani property portal with listings for sale and rent, filters by city and area, and agent contact details. The price shown is the advertiser's asking price. Visits and offers are arranged outside the portal.
+
+\textbf{Graana.com} \cite{graana} is a Pakistani real-estate platform that offers property listings and agent-assisted services. It focuses on listing and brokerage, and the price is again supplied by the advertiser or agent.
+
+\textbf{Zillow} \cite{zillow} is a United States marketplace that shows an automated home valuation (the Zestimate) next to each listing. It shows that an automated price indicator is useful to users, but it is designed for the United States market and is not trained on Pakistani listings.
+
+\begin{table}[H]
+  \centering
+  \caption{Related system analysis with proposed project solution}
+  \label{tab:related}
+  \begin{tabular}{|L{3.0cm}|L{5.6cm}|L{6.4cm}|}
+    \hline
+    \textbf{Application name} & \textbf{Weakness} & \textbf{Proposed project solution} \\ \hline
+    Zameen.com & Shows the advertiser's asking price; visits and offers are handled outside the portal & Adds an AI estimate with a $\pm$20\% range, and in-app visit booking and offers \\ \hline
+    Graana.com & Listing and brokerage focus; price comes from the advertiser or agent & Gives every user an independent estimate and a city comparison \\ \hline
+    Zillow & Built for the United States market; not trained on Pakistani listings & Model trained on 138,728 cleaned Pakistani listings for five cities \\ \hline
+  \end{tabular}
+\end{table}
+
+\section{Tools and Technologies}
+
+\tabref{tab:tools-tech} lists the tools and technologies used in the project and the reason for choosing each one.
+
+\begin{table}[H]
+  \centering
+  \caption{Tools and technologies for proposed project}
+  \label{tab:tools-tech}
+  \begin{tabular}{|L{3.6cm}|L{4.2cm}|L{7.0cm}|}
+    \hline
+    \textbf{Tool/Technology} & \textbf{Purpose} & \textbf{Rationale} \\ \hline
+    React 19 and TypeScript \cite{react} & Single-page user interface & Reusable components; static typing finds errors before the program runs \\ \hline
+    Vite \cite{vite} & Build tool and development server & Fast start-up and optimised production build \\ \hline
+    Tailwind CSS \cite{tailwind} & Styling & Responsive layout for phones, tablets and desktops without custom style sheets \\ \hline
+    Node.js and Express \cite{express} & Server for static files and the Gemini proxy & Light stateless server that keeps the API key secret \\ \hline
+    Firebase Authentication \cite{firebaseauth} & Sign-in with Google or e-mail & Managed, secure identity service \\ \hline
+    Cloud Firestore \cite{firestore} & Real-time document database & Live listeners for chat and notifications; security rules per role \\ \hline
+    Google Gemini API \cite{gemini} & Chatbot, virtual-tour data, document analysis & Capable generative model with a simple API \\ \hline
+    Python, pandas, scikit-learn and XGBoost \cite{pedregosa2011,chen2016xgboost} & Data cleaning and model training & Standard libraries for tabular machine learning \\ \hline
+    Google Colab \cite{colab} & Model training environment & Free hosted notebooks with no local set-up \\ \hline
+    Recharts \cite{recharts} & Charts for the price estimate & React-based charts \\ \hline
+    three.js \cite{threejs} & 360-degree virtual-tour viewer & Standard WebGL library \\ \hline
+  \end{tabular}
+\end{table}
+
+\section{Methodology and Software Lifecycle for This Project}
+
+The project follows the \emph{object-oriented} approach: the system is analysed and designed as objects with attributes and operations (use cases, class diagrams, sequence diagrams and state machines), as described by Larman \cite{larman2004} and Fowler \cite{fowler2003}. The software process is \emph{incremental} with short iterations in the spirit of agile development \cite{agilemanifesto}. The product was built in increments: first the dataset and model, then the core marketplace (authentication, listings, search), then visits, offers, chat and notifications, and finally the Gemini features, the evaluation and the tests. Each increment was demonstrated to the supervisor, and the feedback was used in the next one. \figref{fig:gantt} shows the indicative schedule.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/d_gantt.png}
+  \caption{Indicative project schedule (months M1 to M12)}
+  \label{fig:gantt}
+\end{figure}
+
+\subsection{Rationale behind Selected Methodology}
+
+The incremental approach was selected for four reasons. First, the project has two parts of different nature, a machine learning model and a web application, and the web application can be built and shown while the model is still being improved. Second, the requirements changed as the team learned from the data, for example the decision to run the model in the browser and to show a range instead of a single figure. Third, the team has two members and a fixed academic deadline, so a working system at the end of every increment reduced the risk. Fourth, the object-oriented approach fits the structure of the application, whose roles, properties, visits and offers are natural objects with states and operations.
+
+\section{Project Contribution}
+
+The contribution of SmartProp AI is the combination, in one working system, of a price model trained on local data and a complete marketplace workflow. Its distinct points are:
+\begin{itemize}
+  \item an XGBoost model trained on 138,728 cleaned Pakistani listings that is exported to a text file of 500 trees and evaluated inside the browser, so the estimate needs no server round trip;
+  \item every estimate is shown with a $\pm$20\% range, the model confidence and a comparison of the same property across the five supported cities, so users see the uncertainty and not only a single number;
+  \item a visit-booking design in which every request is written together with a slot record that holds no contact details, so the booking screen can disable slots that are already pending or accepted without exposing the buyer's details;
+  \item saved searches that notify the user when a new listing matches, using one transparent matching rule that is covered by automated tests;
+  \item a single platform that joins listing, price estimate, visits, offers, chat and Gemini assistance, so the user does not need separate channels.
+\end{itemize}
+
+\section{Relevance to Course Modules}
+
+\begin{itemize}
+  \item \textbf{Software Engineering:} requirements engineering, UML analysis and design models, and software testing.
+  \item \textbf{Database Systems:} design of the document-based Firestore data model and its security rules.
+  \item \textbf{Web Technologies:} the React single-page application, the Express server and REST endpoints.
+  \item \textbf{Artificial Intelligence and Machine Learning:} data cleaning, feature encoding, gradient boosting and model evaluation.
+  \item \textbf{Information Security:} authentication, role-based access rules and the protection of the API key.
+  \item \textbf{Human-Computer Interaction:} the responsive interface for buyers, sellers and agents.
+\end{itemize}

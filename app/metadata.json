@@ -1,0 +1,6 @@
+{
+  "name": "SmartProp AI",
+  "description": "An intelligent real estate platform with AI-driven house price prediction, verified listings, and personalized recommendations.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API", "AI Price Prediction", "Market Analysis", "Property Management", "Real-time Messaging"]
+}

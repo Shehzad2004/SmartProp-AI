@@ -1,0 +1,115 @@
+%% =====================================================================
+%%  FRONT MATTER -- title pages, declaration, approval, executive summary,
+%%  abstract, acknowledgement, abbreviations, table of contents and lists.
+%%  Edit the text of each page below; the lists are generated automatically.
+%% =====================================================================
+\maketitle
+\frontmatter
+
+%% ---------------- Declaration ----------------
+\frontpage{Declaration}
+
+We hereby declare that this software, neither whole nor as a part has been
+copied out from any source. It is further declared that we have developed this
+software and accompanied report entirely on the basis of our personal efforts.
+If any part of this project is proved to be copied out from any source or found
+to be reproduction of some other, we will stand by the consequences. No portion
+of the work presented has been submitted of any application for any other
+degree or qualification of this or any other university or institute of
+learning.
+
+\vspace{1cm}
+\studentsignatures
+
+%% ---------------- Certificate of Approval ----------------
+\frontpage{Certificate of Approval}
+
+{\hyphenpenalty=10000 \exhyphenpenalty=10000 \sloppy
+It is to certify that the final year project of \thedegreeshort{}
+``\theprojecttitle'' was developed by \studentnames{} under the supervision of
+``\thesupervisor''%
+\ifdefempty{\thecosupervisor}{}{ and co-supervisor ``\thecosupervisor''}
+and that in their opinion; it is fully adequate, in scope and quality for the
+degree of \thedegree.\par}
+
+\vspace{2cm}
+\begin{center}
+\rule{6cm}{0.4pt}\\ \textbf{Supervisor}\\[2.2cm]
+\rule{6cm}{0.4pt}\\ \textbf{External Examiner}\\[2.2cm]
+\rule{6cm}{0.4pt}\\ \textbf{Head of Department}\\ \textbf{(Department of Computer Science)}
+\end{center}
+
+%% ---------------- Executive Summary ----------------
+\frontpage{Executive Summary}
+
+Buying or selling a house in Pakistan is a high-value decision that is made with very little reliable information. Property prices are hard to judge, so buyers risk overpaying, sellers risk under-pricing or over-pricing, and the final price often depends on the opinion of an agent. Existing property portals mainly advertise listings and let users filter them; they do not help the user decide whether an asking price is fair, and visiting, negotiating and recording an offer are still done outside the portal by phone calls and messages.
+
+SmartProp AI is the proposed solution: one web-based marketplace in which buyers, sellers and agents can list, search, compare, visit and make offers on properties, supported by an artificial intelligence price estimate. A buyer can search and filter listings, compare properties, save searches, receive alerts when a new listing matches a saved search, book an in-person or virtual visit, make an offer and chat with the agent. Sellers and agents publish and manage listings and respond to visit requests and offers. Every user can ask the Gemini-based assistant questions about properties, prices and mortgages, view an AI-generated 360-degree virtual tour, and have a purchase document analysed.
+
+The system is built as a React and TypeScript single-page application with a small Express server and Google Firebase (Authentication and Cloud Firestore) as the managed back end. The price estimator is an XGBoost regression model of 500 trees that was trained on 138,728 cleaned property records collected from Zameen.com for Karachi, Lahore, Islamabad, Rawalpindi and Faisalabad. It reaches an $R^2$ of 0.8029 and a mean absolute error of about PKR 5.47 million on 27,746 unseen test records, and it is exported as a text file so that the prediction runs inside the browser without a network call. Every estimate is shown with a $\pm$20\% range.
+
+The project delivers a working real-time web application, the trained model and its evaluation, and this report with its analysis and design models. A set of 38 automated tests of the prediction, saved-search and visit-booking logic passed in the final run. The main benefit is that buyers and sellers can judge a price in seconds, from one platform, before they negotiate.
+
+%% ---------------- Abstract ----------------
+\frontpage{Abstract}
+
+Property is the largest purchase most families in Pakistan will ever make, yet its price is difficult to judge because reliable valuation information is not easily available to ordinary buyers and sellers. Existing online property portals mainly publish advertisements and search filters, while the real price is still settled through agents, telephone calls and personal opinion. As a result, buyers risk overpaying, sellers risk mispricing their homes, and the steps of visiting, negotiating and making an offer are scattered across separate channels. No single platform available to the target users combines listing, search, visit scheduling, offers and chat with a data-driven price estimate that is shown with its uncertainty. This project therefore develops SmartProp AI, a web-based marketplace for buying, selling and renting houses with built-in price prediction. Its first objective is to train and evaluate an XGBoost regression model on Pakistani property listings and to run it inside the web application. The second objective is to provide role-based features for buyers, sellers and agents, namely listings, search, saved-search alerts, visit booking, offers and real-time chat. The third objective is to add Gemini-based assistance for questions, virtual-tour data and purchase-document analysis. The model, trained on 138,728 cleaned Zameen.com records for five cities, reached an $R^2$ of 0.8029 and a mean absolute error of about PKR 5.47 million on 27,746 unseen records, and the application passed all 38 automated tests of its core logic. SmartProp AI helps buyers and sellers make better-informed price decisions on a single, real-time platform.
+
+%% ---------------- Acknowledgement ----------------
+\frontpage{Acknowledgement}
+
+All praise is to Almighty Allah who bestowed upon us a minute portion of His
+boundless knowledge by virtue of which we were able to accomplish this
+challenging task.
+
+We are greatly indebted to our project supervisor ``\thesupervisor''%
+\ifdefempty{\thecosupervisor}{}{ and our co-supervisor ``\thecosupervisor''}.
+Without their personal supervision, advice and valuable guidance, completion of
+this project would have been doubtful. We are deeply indebted to them for their
+encouragement and continual help during this work.
+
+We are also thankful to our parents and family who have been a constant source
+of encouragement for us and brought us the values of honesty and hard work.
+
+\vspace{1cm}
+\studentsignatures
+
+%% ---------------- Abbreviations ----------------
+\frontpage{Abbreviations}
+
+%% Keep entries in alphabetical order. Add only abbreviations used in the report.
+\begin{center}
+\begin{tabular}{|p{3cm}|p{10cm}|}
+\hline
+\textbf{AI}    & Artificial Intelligence \\ \hline
+\textbf{API}   & Application Programming Interface \\ \hline
+\textbf{CRUD}  & Create, Read, Update, Delete \\ \hline
+\textbf{CSS}   & Cascading Style Sheets \\ \hline
+\textbf{DFD}   & Data Flow Diagram \\ \hline
+\textbf{FR}    & Functional Requirement \\ \hline
+\textbf{FYP}   & Final Year Project \\ \hline
+\textbf{HTTPS} & Hypertext Transfer Protocol Secure \\ \hline
+\textbf{JSON}  & JavaScript Object Notation \\ \hline
+\textbf{MAE}   & Mean Absolute Error \\ \hline
+\textbf{ML}    & Machine Learning \\ \hline
+\textbf{NFR}   & Non-Functional Requirement \\ \hline
+\textbf{PKR}   & Pakistani Rupee \\ \hline
+\textbf{$R^2$} & Coefficient of Determination \\ \hline
+\textbf{REST}  & Representational State Transfer \\ \hline
+\textbf{RMSE}  & Root Mean Squared Error \\ \hline
+\textbf{SDK}   & Software Development Kit \\ \hline
+\textbf{SPA}   & Single-Page Application \\ \hline
+\textbf{SSD}   & System Sequence Diagram \\ \hline
+\textbf{UI/UX} & User Interface / User Experience \\ \hline
+\textbf{UML}   & Unified Modeling Language \\ \hline
+\textbf{XGBoost} & eXtreme Gradient Boosting \\ \hline
+\end{tabular}
+\end{center}
+
+%% ---------------- Table of contents and lists (automatic) ----------------
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables

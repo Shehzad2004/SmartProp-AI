@@ -1,0 +1,9 @@
+Add these 4 files to your Google AI Studio project (same folder paths):
+
+  src/model/model.txt            <- NEW  (the trained model as text, ~1 MB)
+  src/lib/xgbPredict.ts          <- NEW  (runs the model in the browser)
+  src/services/mlService.ts      <- NEW  (used by the Predictor page)
+  src/pages/AIPredictor.tsx      <- REPLACE existing file
+
+Do NOT delete anything else (e.g. src/lib/firebase.ts, src/lib/utils.ts).
+No .pkl, no .ipynb and no Python are needed inside AI Studio.

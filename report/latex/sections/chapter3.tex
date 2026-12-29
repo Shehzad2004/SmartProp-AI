@@ -1,0 +1,202 @@
+\chapter{Design and Architecture}\label{ch:design}
+
+This chapter presents the design of SmartProp AI. It describes the system architecture and the architecture style, the data representation (class diagram and the document-based Firestore model), the process flow (activity diagram and data flow diagrams) and the behavioural design models (sequence and state machine diagrams). The models follow the order of Pressman's analysis modelling elements \cite{pressman2020}: scenario-based, class-based, flow-oriented and behavioural.
+
+\section{System Architecture}\label{sec:arch}
+
+\figref{fig:archconc} shows the conceptual architecture of SmartProp AI. It has three tiers. The \textbf{client tier} is the web application that runs in the user's browser; it also contains the XGBoost price predictor, which is a text file of 500 trees that is evaluated in the browser. The \textbf{application tier} is a small Node.js Express server \cite{express} that serves the built application and that forwards the Gemini requests, keeping the API key secret. The \textbf{data tier} is Google Firebase: Firebase Authentication \cite{firebaseauth} and Cloud Firestore \cite{firestore} protected by security rules. The only external service is the Gemini API \cite{gemini}. The technologies and the security mechanism of each component are summarised in \tabref{tab:archtech}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/arch_conceptual.pdf}
+  \caption{Conceptual architecture of SmartProp AI}
+  \label{fig:archconc}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Components of the architecture, technologies and security mechanisms}
+  \label{tab:archtech}
+  \begin{tabular}{|L{2.9cm}|L{4.4cm}|L{3.3cm}|L{4.4cm}|}
+    \hline
+    \textbf{Component} & \textbf{Description} & \textbf{Technology} & \textbf{Security mechanism} \\ \hline
+    Web application & Single-page application with pages for search, details, prediction, dashboards, messages and listing management & React 19, TypeScript, Vite, Tailwind CSS & Routes are available only after sign-in; input is validated before use \\ \hline
+    Price predictor & Evaluates the 500 trees of the XGBoost model and returns the price & TypeScript module and \texttt{model.txt} & Fixed bundled file; unsupported inputs are rejected \\ \hline
+    Express server & Serves the built files and four endpoints that call Gemini & Node.js, Express & API key read from an environment variable; never sent to the browser \\ \hline
+    Firebase Authentication & Identity of users & Google sign-in, e-mail and password & Managed identity service over HTTPS \\ \hline
+    Cloud Firestore & Documents of users, properties, offers, visits, chats and notifications & Firestore with security rules & Rules check sign-in, role, ownership, field types and allowed status changes \\ \hline
+    Gemini API & Chat answers, virtual-tour data and document analysis & Google Gemini & Called only from the server with a secret key \\ \hline
+  \end{tabular}
+\end{table}
+
+\section{Architecture Style/Pattern}\label{sec:archstyle}
+
+SmartProp AI uses a \emph{layered} architecture style (\figref{fig:layered}). The \textbf{presentation layer} contains the pages and components. The \textbf{business logic layer} contains the service modules (\texttt{mlService}, \texttt{visitService}, \texttt{agentService}, \texttt{notificationService}, \texttt{geminiService}) and the model evaluator (\texttt{xgbPredict}), which apply the business rules such as slot validation and saved-search matching. The \textbf{integration layer} contains the Firebase SDK, the fetch client for the Gemini endpoints and the Express server. The \textbf{data and external layer} contains Firebase Authentication, Cloud Firestore, the Gemini API and the bundled model file. A page calls a service and does not call the database directly, which separates the screens from the rules. The layered style was chosen because it allows a layer to be changed or tested without changing the others; for example, the price model could be replaced by a server-side model by changing only the business logic layer. Its cost is a small overhead, because each request passes through every layer.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/arch_layered.pdf}
+  \caption{Layered architecture of SmartProp AI}
+  \label{fig:layered}
+\end{figure}
+
+\figref{fig:package} shows the package diagram. A dashed arrow with an open head is a dependency. The \texttt{pages} package uses \texttt{components}, \texttt{contexts}, \texttt{utils} and \texttt{services}; \texttt{components} and \texttt{services} use further packages down the chain, \texttt{services} use \texttt{lib} and \texttt{types}, and \texttt{lib} (the model evaluator) uses \texttt{model}. All dependencies point downward or sideways, so there are no dependency cycles. The \texttt{server} package is a separate process and is reached only over HTTP.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/arch_package.pdf}
+  \caption{Package diagram of SmartProp AI}
+  \label{fig:package}
+\end{figure}
+
+\section{Data Representation}\label{sec:datarep}
+
+\subsection{Class Diagram}
+
+\figref{fig:class} shows the class diagram of the main domain classes. A \emph{User} owns or lists zero or more properties, makes offers, books visits, saves searches and receives notifications; the role of a user (buyer, seller, agent or admin) is an attribute of \emph{User}. An \emph{AgentProfile} describes a user who works as an agent. An \emph{Offer} and a \emph{PropertyVisit} each refer to one property and one buyer. A \emph{ChatThread} is about a property and is composed of messages (filled diamond): a message is stored inside its thread and is deleted with it. Visibility is shown with ``$-$'' for private attributes and ``$+$'' for public operations.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/class_uml.pdf}
+  \caption{Class diagram of SmartProp AI}
+  \label{fig:class}
+\end{figure}
+
+\subsection{Document-Based Data Model}
+
+The project uses Cloud Firestore, a document (NoSQL) database; there are no tables, joins or enforced foreign keys. Data are stored as \emph{collections} of \emph{documents}, and each document is a JSON-like object. \figref{fig:jsoncoll} is the JSON tree of the database: the root contains the collections \texttt{users}, \texttt{agents}, \texttt{properties}, \texttt{inquiries}, \texttt{chats}, \texttt{clientNotifications}, \texttt{offers}, \texttt{visits} and \texttt{propertyVisitSlots}. Data that belong to one parent only are stored in \emph{subcollections}: \texttt{savedProperties}, \texttt{savedSearches} and \texttt{notifications} under each user, and \texttt{messages} under each chat. A document refers to another by storing its identifier, for example an offer stores \texttt{propertyId}, \texttt{buyerId} and \texttt{sellerId}. Values that must not change after the event are copied: an offer keeps the property title and price at the time of the offer, and a visit keeps the property title and location.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/d_json_collections.png}
+  \caption{JSON tree of the Firestore collections}
+  \label{fig:jsoncoll}
+\end{figure}
+
+\figref{fig:jsondocs} shows the fields and data types of the three most important documents: a property, an offer and a visit.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/d_json_docs.png}
+  \caption{JSON tree of the property, offer and visit documents}
+  \label{fig:jsondocs}
+\end{figure}
+
+\figref{fig:samplejson} shows one sample document of the \texttt{visits} collection as JSON. The values are illustrative.
+
+\begin{figure}[H]
+\begin{lstlisting}
+{
+  "id": "VISIT-1765300000000-ab12c",
+  "propertyId": "1",
+  "propertyTitle": "Modern Villa with Smart Features",
+  "propertyLocation": "Sector F-7, Islamabad",
+  "buyerId": "uidBuyer01",
+  "buyerName": "Sample Buyer",
+  "buyerEmail": "buyer@example.com",
+  "buyerPhone": "03001234567",
+  "sellerId": "uidSeller01",
+  "visitDate": "2026-12-20",
+  "visitTime": "11:00 AM",
+  "visitType": "in_person",
+  "status": "pending",
+  "notes": "Please keep the garage open.",
+  "createdAt": "2026-12-09T12:30:00.000Z",
+  "updatedAt": "2026-12-09T12:30:00.000Z"
+}
+\end{lstlisting}
+\caption{Sample document of the visits collection}
+\label{fig:samplejson}
+\end{figure}
+
+\tabref{tab:datadict} is the data dictionary of the main collections.
+
+\begin{longtable}{|L{3.6cm}|L{3.9cm}|L{7.5cm}|}
+  \caption{Data dictionary of the main Firestore collections}\label{tab:datadict}\\
+  \hline
+  \textbf{Collection} & \textbf{Key fields} & \textbf{Meaning and allowed values} \\ \hline
+  \endfirsthead
+  \hline
+  \textbf{Collection} & \textbf{Key fields} & \textbf{Meaning and allowed values} \\ \hline
+  \endhead
+  \texttt{users/\allowbreak\{uid\}} & email, displayName, role, isVerified & Profile of a user; role is buyer\_seller, buyer, seller, agent or admin \\ \hline
+  \texttt{agents/\allowbreak\{uid\}} & agencyName, specialty, city, isOnline & Public profile of an agent \\ \hline
+  \texttt{properties/\allowbreak\{id\}} & title, price, city, type, bedrooms, bathrooms, area, areaUnit, ownerId, status, listingType & A listing; type is house, apartment, plot or commercial; areaUnit is marla, kanal or sqft; status is active, sold, rented or pending; listingType is sell or rent \\ \hline
+  \texttt{offers/\allowbreak\{id\}} & propertyId, buyerId, sellerId, offeredPrice, paymentMethod, status & An offer; paymentMethod is cash, mortgage or installments; status is pending, accepted, rejected, completed or cancelled; after acceptance tokenAmountPaid, transactionId and digitalSignature are added \\ \hline
+  \texttt{visits/\allowbreak\{id\}} & propertyId, buyerId, sellerId, visitDate, visitTime, visitType, status & A visit request; visitType is in\_person or virtual; status is pending, accepted, rejected or cancelled \\ \hline
+  \texttt{property\allowbreak VisitSlots/\allowbreak\{id\}} & propertyId, visitDate, visitTime, status & Availability record with the same identifier as its visit and no contact details \\ \hline
+  \texttt{chats/\allowbreak\{id\}} and \texttt{messages} & clientId, agentId, propertyId, lastMessage; text, senderId & A conversation and its messages \\ \hline
+  \texttt{users/\allowbreak\{uid\}/\allowbreak savedSearches} & city, propertyType, listingType, maxPrice, minBedrooms, queryText, isActive & A saved search that produces alerts \\ \hline
+  \texttt{users/\allowbreak\{uid\}/\allowbreak notifications} & searchId, propertyId, read & An alert for a listing that matches a saved search \\ \hline
+\end{longtable}
+
+\section{Process Flow/Representation}\label{sec:process}
+
+\subsection{Activity Diagram}
+
+\figref{fig:activity} shows the activity diagram of the main buyer journey with swimlanes for the buyer, the system and the seller or agent. The buyer signs in, the system authenticates the user through Firebase and opens the role-based home page, the buyer searches and opens a property, the system shows the AI estimate, and a decision node asks whether the buyer is interested. If so, the buyer books a visit or sends an offer, the system saves it and notifies the seller or agent, who accepts or rejects it, and the system notifies the buyer of the decision.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/d_activity.png}
+  \caption{Activity diagram of the buyer journey}
+  \label{fig:activity}
+\end{figure}
+
+\subsection{Data Flow Diagrams}
+
+Data flow diagrams show how data move through the system. \figref{fig:dfd0} is the Level 0 (context) diagram: the whole system is one process with the external entities Buyer, Seller or Agent and the Gemini AI service. \figref{fig:dfd1} opens it into six processes (authentication and profile, property listing and search, AI price prediction, visits and offers, messaging and notifications, and the AI assistant and document analysis) and the five data stores D1 to D5. It is balanced with Level 0: each flow between an entity and the system appears again, connected to the process that handles it. \figref{fig:dfd2} refines process 3.0, AI price prediction, into its sub-processes.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/d_dfd0.png}
+  \caption{Level 0 DFD (context diagram) of SmartProp AI}
+  \label{fig:dfd0}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/d_dfd1.png}
+  \caption{Level 1 DFD of SmartProp AI}
+  \label{fig:dfd1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/d_dfd2.png}
+  \caption{Level 2 DFD of process 3.0 AI price prediction}
+  \label{fig:dfd2}
+\end{figure}
+
+\section{Design Models}\label{sec:designmodels}
+
+\subsection{Sequence Diagrams}
+
+\figref{fig:seqest} shows the design sequence diagram of the use case Estimate Price. The buyer submits the form on the \emph{AIPredictor} page, which calls \emph{predictWithModel} of \emph{mlService}. An \textbf{alt} fragment has two branches. If the area or the numbers of bedrooms or bathrooms are invalid, an error is thrown and the page shows a message. Otherwise \emph{mlService} calls \emph{predictPrice} of \emph{xgbPredict} for the main estimate, and a \textbf{loop} fragment calls it again for each city, for the area curve and for the previous year to build the comparison; the result returns to the page.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/seq_estimate.pdf}
+  \caption{Sequence diagram of the use case Estimate Price}
+  \label{fig:seqest}
+\end{figure}
+
+\figref{fig:seqvisit} shows the use case Book Property Visit. The booking dialog calls \emph{createPropertyVisitRequest} of \emph{visitService}. If the buyer is the seller, the date is not in the form YYYY-MM-DD or the phone number is shorter than five characters, an error is thrown and shown. Otherwise the service commits one batch that writes the visit and its slot document to Firestore, creates a notification for the seller through \emph{agentService}, and returns the visit with status ``pending''.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/seq_visit.pdf}
+  \caption{Sequence diagram of the use case Book Property Visit}
+  \label{fig:seqvisit}
+\end{figure}
+
+\subsection{State Machine Diagram}
+
+\figref{fig:states} shows the state machines of a visit and of an offer. A visit starts as \emph{Pending}. The seller can accept it (\emph{Accepted}) or reject it (\emph{Rejected}), and the buyer can cancel it while it is pending or accepted (\emph{Cancelled}). An offer starts as \emph{Pending}; the agent accepts or rejects it, and when the buyer records the token deposit and signature of an accepted offer it becomes \emph{Completed}. The value \emph{cancelled} also exists in the offer status type but no screen currently sets it, so it is not drawn.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/state_machines.pdf}
+  \caption{State machine diagrams of a visit and of an offer}
+  \label{fig:states}
+\end{figure}

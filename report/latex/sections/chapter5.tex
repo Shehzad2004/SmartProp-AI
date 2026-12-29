@@ -1,0 +1,182 @@
+\chapter{Testing and Evaluation}\label{ch:testing}
+
+This chapter presents the testing carried out to check that SmartProp AI works as intended and meets the requirements of \chapref{ch:req}. The core logic was tested by 38 automated tests that run the real source files of the application, and the main screens were tested by 11 automated browser tests. The \emph{actual} result of every test case below is the result of the run that is reported here. The test environment and its limits are described in \secref{sec:testenv}, and the few cases that need the live Firebase project are listed separately in \secref{sec:pending}.
+
+\section{Test Environment}\label{sec:testenv}
+
+The unit, functional and business-rule tests (\tabref{tab:ut1} to \tabref{tab:br2}) were written with the Node.js 22 test runner. The real TypeScript source files of the application (\texttt{xgbPredict}, \texttt{mlService}, \texttt{notificationService}, \texttt{visitService} and \texttt{agentService}) were bundled with esbuild, so the tests execute the same code and the same \texttt{model.txt} as the application. Only the connection to Firebase was replaced by an in-memory stub that records the writes. The browser tests (\tabref{tab:it}) were written with Playwright and Chromium and were run against the Vite development server in a demonstration session with the built-in sample listings, in which the signed-in user was simulated, because the test machine has no access to Firebase or Google services. For the same reason the Gemini server was not running in the browser tests.
+
+\section{Manual Testing}\label{sec:manualtesting}
+
+This section presents the test cases of the system, with the actual results of the run.
+
+\subsection{System Testing}
+
+The types of testing performed are unit testing, functional testing, business rules testing and integration testing. Each test case has an expected result that was fixed before the run. The first run of the suite had one failing test, FT-1: the test expected the converted area 10 Marla to be 2722.51 sq ft, but the application correctly reports the area rounded to one decimal place (2722.5 sq ft). The expected value in the test was wrong, not the application, so the test was corrected and the whole suite was run again; the final run passed all 38 tests.
+
+\subsection{Unit Testing}
+
+\textbf{Unit Testing 1:} \texttt{predictPrice()} function (model evaluator), as shown in \tabref{tab:ut1}.\\
+\textbf{Testing Objective:} To ensure that the 500-tree model gives the correct price and rejects unsupported inputs.
+
+\begin{testtable}{Unit test cases of predictPrice()}{tab:ut1}
+  UT-1 & Islamabad house for sale & Islamabad, House, For Sale, 4 bed, 4 bath, 2,722.51 sq ft, 2019 & About PKR 22.88 M (tolerance 0.05 M) & Within tolerance & Pass \\ \hline
+  UT-2 & Unsupported city & City = Quetta & Error ``Unsupported city'' & Error ``Unsupported city'' & Pass \\ \hline
+  UT-3 & Unsupported property type & Type = Castle & Error ``Unsupported property\_type'' & Error ``Unsupported property\_type'' & Pass \\ \hline
+  UT-4 & Rent is far below sale price & Karachi, House, 3 bed, 3 bath, 1,361 sq ft, rent and sale & Rent less than one twentieth of sale price & True & Pass \\ \hline
+  UT-5 & Karachi rent & Karachi, House, For Rent, 3 bed, 3 bath, 5 Marla & About PKR 133,441 (tolerance 1,500) & Within tolerance & Pass \\ \hline
+  UT-6 & Every city and type combination & 5 cities $\times$ 7 types, sale, 3 bed, 2 bath, 2,000 sq ft & Finite price above zero for all 35 & All 35 valid & Pass \\ \hline
+  UT-7 & Model metadata & Model file & 500 trees, 5 cities, 7 types, 2 purposes, 7 features & 500, 5, 7, 2, 7 & Pass \\ \hline
+\end{testtable}
+
+\textbf{Unit Testing 2:} helper functions \texttt{sanitizeId()}, \texttt{formatVisitDateDisplay()}, \texttt{getUpcomingVisitDates()} and \texttt{isTimeSlotInPast()}, as shown in \tabref{tab:ut2}.\\
+\textbf{Testing Objective:} To ensure that the small helper functions behave correctly on valid and invalid input.
+
+\begin{testtable}{Unit test cases of the helper functions}{tab:ut2}
+  UT-8 & sanitizeId() removes unsafe characters & ``a/b c!'' and ``///'' with fallback ``x'' & ``abc'' and ``x'' & ``abc'' and ``x'' & Pass \\ \hline
+  UT-9 & formatVisit\allowbreak DateDisplay() & ``2026-12-20'' and ``bad'' & ``Dec 20, 2026'' in the text; ``bad'' unchanged & As expected & Pass \\ \hline
+  UT-10 & getUpcoming\allowbreak VisitDates() & Default call & 14 dates; the first is today & 14 dates; first is today & Pass \\ \hline
+  UT-11 & isTimeSlotInPast() for a future date & ``2999-01-01'', ``09:30 AM'' & False & False & Pass \\ \hline
+\end{testtable}
+
+\subsection{Functional Testing}
+
+\textbf{Functional Testing 1:} price estimate service \texttt{predictWithModel()} (FR3.1 to FR3.5), as shown in \tabref{tab:ft1}.\\
+\textbf{Testing Objective:} To ensure that area conversion, validation, range and comparison results are correct.
+
+\begin{testtable}{Functional test cases of the price estimate (FR3)}{tab:ft1}
+  FT-1 & Marla to square feet and range & 10 Marla, Islamabad house, 4 bed, 4 bath & 2,722.5 sq ft; range $\pm$20\%; confidence 0.8029 & 2,722.5 sq ft; 18.30 M to 27.45 M; 0.8029 & Pass \\ \hline
+  FT-2 & Kanal equals 20 Marla & 1 Kanal and 20 Marla & Same estimate & Same estimate & Pass \\ \hline
+  FT-3 & Zero area & Area = 0 & Error ``valid positive area size'' & Error shown & Pass \\ \hline
+  FT-4 & Negative area & Area = $-5$ & Error ``valid positive area size'' & Error shown & Pass \\ \hline
+  FT-5 & Area too large & 300,000 sq ft & Error ``outside the range'' & Error shown & Pass \\ \hline
+  FT-6 & Area too small & 40 sq ft & Error ``outside the range'' & Error shown & Pass \\ \hline
+  FT-7 & Too many bedrooms & Bedrooms = 21 & Error ``between 0 and 20'' & Error shown & Pass \\ \hline
+  FT-8 & Negative bathrooms & Bathrooms = $-1$ & Error ``between 0 and 20'' & Error shown & Pass \\ \hline
+  FT-9 & Purpose ``Buy'' & Purpose = Buy & Same as For Sale & Same estimate & Pass \\ \hline
+  FT-10 & City comparison (FR3.5) & Islamabad house & 5 cities, one marked selected & 5 cities, 1 selected & Pass \\ \hline
+  FT-11 & Area curve & Islamabad house & 6 points, one current & 6 points, 1 current & Pass \\ \hline
+  FT-12 & Split-share importance & Model file & Shares add up to 100\% & 100\% (within 0.5) & Pass \\ \hline
+\end{testtable}
+
+\subsection{Business Rules Testing}\label{sec:brtesting}
+
+\textbf{Business Rules Testing 1:} saved-search matching (BR-6). The rule that decides whether a listing matches a saved search is a decision table with the conditions of \tabref{tab:dt1}. A rule column says what the outcome is if the condition in that row fails; ``---'' means that the condition is not checked in that rule.
+
+\begin{table}[H]
+  \centering
+  \caption{Decision table of saved-search matching (BR-6)}
+  \label{tab:dt1}
+  \small
+  \begin{tabular}{|L{5.6cm}|c|c|c|c|c|c|c|c|}
+    \hline
+    \textbf{Condition / rule} & \textbf{R1} & \textbf{R2} & \textbf{R3} & \textbf{R4} & \textbf{R5} & \textbf{R6} & \textbf{R7} & \textbf{R8} \\ \hline
+    Search is active & N & Y & Y & Y & Y & Y & Y & Y \\ \hline
+    Listing status is active & --- & N & Y & Y & Y & Y & Y & Y \\ \hline
+    City, type and listing type agree & --- & --- & N & Y & Y & Y & Y & Y \\ \hline
+    Price $\leq$ maximum price (if set) & --- & --- & --- & N & Y & Y & Y & Y \\ \hline
+    Bedrooms $\geq$ minimum (if set) & --- & --- & --- & --- & N & Y & Y & Y \\ \hline
+    All keywords found (if set) & --- & --- & --- & --- & --- & N & Y & Y \\ \hline
+    \textbf{Matches} & N & N & N & N & N & N & \textbf{Y} & \textbf{Y} \\ \hline
+  \end{tabular}
+\end{table}
+
+Rules R7 and R8 both give ``match''; R8 stands for a search without keywords or limits. \tabref{tab:br1} lists the test cases.
+
+\begin{testtable}{Business rule test cases of saved-search matching}{tab:br1}
+  BR-T1 & Inactive search (R1) & isActive = false & No match & No match & Pass \\ \hline
+  BR-T2 & Sold listing (R2) & status = sold & No match & No match & Pass \\ \hline
+  BR-T3 & City, any letter case & ``islamabad'' & Match & Match & Pass \\ \hline
+  BR-T4 & Different city (R3) & ``Lahore'' & No match & No match & Pass \\ \hline
+  BR-T5 & Different property type (R3) & apartment for a house & No match & No match & Pass \\ \hline
+  BR-T6 & Different listing type (R3) & rent for a sale & No match & No match & Pass \\ \hline
+  BR-T7 & Price above budget (R4) & 40 M for a 45 M listing & No match & No match & Pass \\ \hline
+  BR-T8 & Price equals budget & 45 M for a 45 M listing & Match & Match & Pass \\ \hline
+  BR-T9 & Too few bedrooms (R5) & minimum 6 for 5 bedrooms & No match & No match & Pass \\ \hline
+  BR-T10 & Keywords (R6, R7) & ``villa garden'' and ``villa pool'' & Match, then no match & Match, then no match & Pass \\ \hline
+  BR-T11 & No criteria (R8) & All fields open & Match & Match & Pass \\ \hline
+\end{testtable}
+
+\textbf{Business Rules Testing 2:} visit request validation (BR-7). The checks are made in this order: own listing, date, phone number (\tabref{tab:dt2}).
+
+\begin{table}[H]
+  \centering
+  \caption{Decision table of the visit request validation (BR-7)}
+  \label{tab:dt2}
+  \small
+  \begin{tabular}{|L{4.6cm}|L{2.4cm}|L{2.4cm}|L{2.4cm}|L{2.9cm}|}
+    \hline
+    \textbf{Condition / rule} & \textbf{R1} & \textbf{R2} & \textbf{R3} & \textbf{R4} \\ \hline
+    Buyer is the seller & Y & N & N & N \\ \hline
+    Date matches YYYY-MM-DD & --- & N & Y & Y \\ \hline
+    Phone has at least 5 characters & --- & --- & N & Y \\ \hline
+    \textbf{Outcome} & Error: own listing & Error: date & Error: phone & Pending visit and slot stored \\ \hline
+  \end{tabular}
+\end{table}
+
+\begin{testtable}{Business rule test cases of visit booking}{tab:br2}
+  BR-T12 & Own listing (R1) & buyerId = sellerId & Error ``own listing'' & Error shown & Pass \\ \hline
+  BR-T13 & Invalid date (R2) & ``20-12-2026'' & Error ``valid visit date'' & Error shown & Pass \\ \hline
+  BR-T14 & Short phone (R3) & ``123'' & Error ``valid contact phone number'' & Error shown & Pass \\ \hline
+  BR-T15 & Valid request (R4) & Valid date, slot, phone ``03001234567'' & One batch; visit and slot with status pending; slot has no phone or e-mail & As expected & Pass \\ \hline
+\end{testtable}
+
+\subsection{Integration Testing}
+
+\textbf{Integration Testing 1:} browser tests of the screens, which exercise the page, the services and the model file together, as shown in \tabref{tab:it}.\\
+\textbf{Testing Objective:} To ensure that the pages show the results of the services and handle invalid input.
+
+\begin{testtable}{Integration test cases run in the browser}{tab:it}
+  IT-1 & Anonymous visitor opens /predict & No sign-in & Sign-in page; predictor not shown & Sign-in page shown, predictor not shown & Pass \\ \hline
+  IT-2 & Predictor, Islamabad house for sale & 10 Marla, 4 bed, 4 bath & Rs. 22,877,387; 18,301,909 to 27,452,864 & Both values shown on the page & Pass \\ \hline
+  IT-3 & Predictor, Karachi house for rent & 5 Marla, 3 bed, 3 bath & About Rs. 133,441 & 133,441 shown & Pass \\ \hline
+  IT-4 & Predictor, area unit Kanal & 1 Kanal & 5,445 sq ft & 5,445 shown & Pass \\ \hline
+  IT-5 & Predictor, area zero & Area = 0 & No estimate & Field rejected by browser validation; no estimate & Pass \\ \hline
+  IT-6 & Predictor, bedrooms 25 & Bedrooms = 25 & No estimate & Field rejected by browser validation; no estimate & Pass \\ \hline
+  IT-7 & City Compare tab & Lahore house & Five cities listed & All five cities shown & Pass \\ \hline
+  IT-8 & Calculator defaults & Loan 10 M, down payment 2 M, 14\%, 20 years & About Rs. 99,482 per month & 99,482 shown & Pass \\ \hline
+  IT-9 & Visit dialog & Property detail page & Two visit types and six slots & Two visit types and six slots shown & Pass \\ \hline
+  IT-10 & Offer dialog & Property detail page & Cash, mortgage and installments & All three payment terms shown & Pass \\ \hline
+  IT-11 & Chatbot without Gemini server & One question & A clear error; page keeps working & ``Request failed with status 404'' shown in the chat; page works & Pass \\ \hline
+\end{testtable}
+
+The monthly installment in IT-8 was also checked with the annuity formula $M = P\,r/(1-(1+r)^{-n})$ with $P = 8{,}000{,}000$, $r = 0.14/12$ and $n = 240$, which gives PKR 99,481.66.
+
+\section{Planned Manual Tests with the Live Firebase Project}\label{sec:pending}
+
+The following test cases depend on the live Firebase Authentication and Firestore services, which were not reachable from the test machine. They are specified here with their expected results; their actual results have to be recorded when the team runs them against the Firebase project, and they are therefore not counted among the passed tests above.
+
+\begin{testtable}{Manual test cases that need the live Firebase project}{tab:pending}
+  MT-1 & Sign in with a Google account & Valid account & Signed in; role-based home page & Not yet run & Pending \\ \hline
+  MT-2 & Sign in with a wrong password & Valid e-mail, wrong password & Error; access denied & Not yet run & Pending \\ \hline
+  MT-3 & Book a visit end to end & Valid date, slot, phone & Visit and slot saved as pending; seller notified & Not yet run & Pending \\ \hline
+  MT-4 & Saved-search alert & Search: Lahore, house, 3+ bedrooms; new matching listing & Notification created & Not yet run & Pending \\ \hline
+  MT-5 & Offer decision & Buyer submits offer; agent accepts & Offer pending, then accepted & Not yet run & Pending \\ \hline
+  MT-6 & Chatbot with the Gemini key & One property question & Gemini reply shown & Not yet run & Pending \\ \hline
+\end{testtable}
+
+\section{Automated Testing}
+
+This section presents the automated testing carried out on the system.
+
+\subsection{Tools Used}
+
+\tabref{tab:tools} shows the tools used for automated testing.
+
+\begin{table}[H]
+  \centering
+  \caption{Tools used}
+  \label{tab:tools}
+  \begin{tabular}{|L{2.6cm}|L{4.4cm}|L{4.6cm}|L{3.2cm}|}
+    \hline
+    \textbf{Tool Name} & \textbf{Tool Description}
+      & \textbf{Applied on [related test cases / FR / NFR]} & \textbf{Results} \\ \hline
+    Node.js test runner (v22) & Built-in test runner; runs the real source files bundled with esbuild and a Firestore stub & UT-1 to UT-11, FT-1 to FT-12, BR-T1 to BR-T15 (FR3, FR5.3, FR6, NFR-2, NFR-4) & 38 tests, 38 passed, 0 failed \\ \hline
+    Playwright with Chromium & Browser automation against the running application & IT-1 to IT-11 (FR3, FR6, FR7, FR9, FR10, NFR-4) & 11 tests, 11 passed, 0 failed \\ \hline
+    Timing in the test runner & Measures the run time of the model evaluator & NFR-1 (\secref{sec:nfr}) & About 0.6 ms per complete estimate \\ \hline
+  \end{tabular}
+\end{table}
+
+\subsection{Summary of Results}
+
+In total 49 automated test cases were executed: 38 on the core logic and 11 in the browser. All 49 passed in the final run. The accuracy requirement NFR-2 is met by the evaluation of \secref{sec:training} ($R^2 = 0.8029 \geq 0.80$). The six manual cases of \tabref{tab:pending} remain to be run against the live Firebase project.
